@@ -1,0 +1,9 @@
+# course PDF contains the shared course key; never commit it
+*.pdf
+# local env files that could hold the key
+.env
+*.env
+# simulator build output
+*.out
+*.vcd
+sim
