@@ -1,0 +1,5 @@
+round: round3-repeat  set: repeat  date: 2026-12-02T17:52:38-05:00
+all inputs unchanged
+adder4_bug           result: FAIL (256 failing tests; first 20 shown below)
+mux2_bug             result: FAIL (8 failing tests; first 8 shown below)
+counter4_bug         result: FAIL (16 failing tests; first 16 shown below)

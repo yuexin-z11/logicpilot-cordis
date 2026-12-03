@@ -24,11 +24,25 @@ for f in "$module" "$tb"; do
 done
 
 dry_run=${LOGICPILOT_DRY_RUN:-0}
-# only check the key is present; never print it
-if [[ $dry_run != 1 && -z ${CORDIS_GATEWAY_API_KEY:-} ]]; then
-  echo "error: CORDIS_GATEWAY_API_KEY is not set in this terminal (run the export lines first)" >&2
-  exit 2
-fi
+
+# appends exact facts to each TEST FAIL line: actual - expected and which bits differ
+annotate() {
+  local line e a x bits b
+  while IFS= read -r line; do
+    if [[ $line =~ expected=([0-9a-fA-Fx]+)\ actual=([0-9a-fA-Fx]+) ]]; then
+      e=$(( BASH_REMATCH[1] ))
+      a=$(( BASH_REMATCH[2] ))
+      x=$(( e ^ a ))
+      bits=""
+      for (( b = 0; x >> b; b++ )); do
+        if (( (x >> b) & 1 )); then bits+="${bits:+,}$b"; fi
+      done
+      printf '%s  [actual-expected=%+d, differing bits: %s]\n' "$line" $(( a - e )) "$bits"
+    else
+      printf '%s\n' "$line"
+    fi
+  done
+}
 
 # all build output goes here, never next to the inputs
 work=$(mktemp -d)
@@ -73,26 +87,37 @@ else
     exit 0
   fi
 
-  shown=$(( total_fail < MAX_FAIL_LINES ? total_fail : MAX_FAIL_LINES ))
-  echo "result: FAIL ($total_fail failing tests; first $shown shown below)"
-  grep '^TEST [0-9]* FAIL' "$work/sim.log" | head -n "$MAX_FAIL_LINES" | sed 's/^/  /'
-  kind="The simulation ran and FAILED ($total_fail failing tests). First failing lines, real vvp output:"
-  evidence=$(grep '^TEST [0-9]* FAIL' "$work/sim.log" | head -n "$MAX_FAIL_LINES"; echo "$summary")
+  grep '^TEST [0-9]* FAIL' "$work/sim.log" >"$work/fails.txt"
+  # mixed sample: first 5, 10 spread through the middle, last 5 (all if few)
+  awk -v n="$total_fail" -v max="$MAX_FAIL_LINES" '
+    BEGIN { for (j = 0; j < 10; j++) pick[6 + int(j * (n - 10) / 10)] = 1 }
+    n <= max || NR <= 5 || NR > n - 5 || (NR in pick) { print }
+  ' "$work/fails.txt" >"$work/sample.txt"
+  shown=$(wc -l <"$work/sample.txt")
+  echo "result: FAIL ($total_fail failing tests; $shown sampled below)"
+  sed 's/^/  /' "$work/sample.txt"
+  kind="The simulation ran and FAILED ($total_fail tests failed). Sampled failing lines (real vvp output), each followed by facts computed by the script:"
+  evidence=$(annotate <"$work/sample.txt")
 fi
 
-# strip // comments so hints in the source cannot give away the bug
-module_src=$(sed -e 's://.*$::' -e '/^[[:space:]]*$/d' "$module")
+# source with original line numbers; // comments stripped so hints cannot give away the bug
+module_src=$(awk '{ sub(/\/\/.*/, ""); if ($0 ~ /[^ \t]/) printf "%d: %s\n", NR, $0 }' "$module")
 build_prompt() {
   cat <<EOF
-The simulation has ALREADY been run by a script; do not run, simulate, or invent any commands or output. Use only the real data below.
+The simulation has ALREADY been run by a script; do not run, simulate, or invent any commands or output. Use only the real data below. The computed facts are exact; trust them over your own arithmetic.
 
 $kind
 $1
+${summary:-}
 
-Module source ($module):
+Module source ($module), with original line numbers:
 $module_src
 
-Reply with: (1) PASS or FAIL, (2) the failing TEST lines with expected and actual values, (3) one plain-English paragraph explaining the most likely bug in the module and the line that causes it.
+Reply in exactly this format, with nothing before it:
+VERDICT: PASS or FAIL
+LINE: <line number of the faulty line>
+FIX: <the corrected line>
+EXPLANATION: <one plain-English paragraph explaining the bug and how it produces the failing values>
 EOF
 }
 
@@ -109,5 +134,10 @@ if [[ $dry_run == 1 ]]; then
   echo "[dry run] prompt (${#prompt} chars):"
   echo "$prompt"
 else
+  # only check the key is present; never print it
+  if [[ -z ${CORDIS_GATEWAY_API_KEY:-} ]]; then
+    echo "error: CORDIS_GATEWAY_API_KEY is not set in this terminal (run the export lines first)" >&2
+    exit 2
+  fi
   cordis-agent "$prompt"
 fi

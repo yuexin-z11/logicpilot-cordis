@@ -1,0 +1,61 @@
+=== LogicPilot: /mnt/d/Academia_Trial/Harness/logicpilot-tests/adder4_bug.v + /mnt/d/Academia_Trial/Harness/logicpilot-tests/tb_adder4.v ===
+inputs: UNCHANGED (sha256 before == after)
+  897f66dc74f52edc9cfd89b6630c8f52b57d9eee94ccaef6e809af16bc7a9099  /mnt/d/Academia_Trial/Harness/logicpilot-tests/adder4_bug.v
+  fa33e945882adf2dab349966eba4c92d03d5c7103dde92d8fe60f994d460caf5  /mnt/d/Academia_Trial/Harness/logicpilot-tests/tb_adder4.v
+simulator: SUMMARY FAIL 256 of 512 failed
+result: FAIL (256 failing tests; first 20 shown below)
+  TEST 1 FAIL expected=1 actual=0 inputs=a=0,b=0,cin=1
+  TEST 3 FAIL expected=2 actual=1 inputs=a=0,b=1,cin=1
+  TEST 5 FAIL expected=3 actual=2 inputs=a=0,b=2,cin=1
+  TEST 7 FAIL expected=4 actual=3 inputs=a=0,b=3,cin=1
+  TEST 9 FAIL expected=5 actual=4 inputs=a=0,b=4,cin=1
+  TEST 11 FAIL expected=6 actual=5 inputs=a=0,b=5,cin=1
+  TEST 13 FAIL expected=7 actual=6 inputs=a=0,b=6,cin=1
+  TEST 15 FAIL expected=8 actual=7 inputs=a=0,b=7,cin=1
+  TEST 17 FAIL expected=9 actual=8 inputs=a=0,b=8,cin=1
+  TEST 19 FAIL expected=10 actual=9 inputs=a=0,b=9,cin=1
+  TEST 21 FAIL expected=11 actual=10 inputs=a=0,b=10,cin=1
+  TEST 23 FAIL expected=12 actual=11 inputs=a=0,b=11,cin=1
+  TEST 25 FAIL expected=13 actual=12 inputs=a=0,b=12,cin=1
+  TEST 27 FAIL expected=14 actual=13 inputs=a=0,b=13,cin=1
+  TEST 29 FAIL expected=15 actual=14 inputs=a=0,b=14,cin=1
+  TEST 31 FAIL expected=16 actual=15 inputs=a=0,b=15,cin=1
+  TEST 33 FAIL expected=2 actual=1 inputs=a=1,b=0,cin=1
+  TEST 35 FAIL expected=3 actual=2 inputs=a=1,b=1,cin=1
+  TEST 37 FAIL expected=4 actual=3 inputs=a=1,b=2,cin=1
+  TEST 39 FAIL expected=5 actual=4 inputs=a=1,b=3,cin=1
+
+=== Harness explanation (1 DeepSeek call) ===
+(1) **FAIL**
+
+(2) Failing TEST lines (expected vs. actual), as captured:
+
+```
+TEST 1  FAIL expected=1  actual=0  inputs=a=0,b=0,cin=1
+TEST 3  FAIL expected=2  actual=1  inputs=a=0,b=1,cin=1
+TEST 5  FAIL expected=3  actual=2  inputs=a=0,b=2,cin=1
+TEST 7  FAIL expected=4  actual=3  inputs=a=0,b=3,cin=1
+TEST 9  FAIL expected=5  actual=4  inputs=a=0,b=4,cin=1
+TEST 11 FAIL expected=6  actual=5  inputs=a=0,b=5,cin=1
+TEST 13 FAIL expected=7  actual=6  inputs=a=0,b=6,cin=1
+TEST 15 FAIL expected=8  actual=7  inputs=a=0,b=7,cin=1
+TEST 17 FAIL expected=9  actual=8  inputs=a=0,b=8,cin=1
+TEST 19 FAIL expected=10 actual=9  inputs=a=0,b=9,cin=1
+TEST 21 FAIL expected=11 actual=10 inputs=a=0,b=10,cin=1
+TEST 23 FAIL expected=12 actual=11 inputs=a=0,b=11,cin=1
+TEST 25 FAIL expected=13 actual=12 inputs=a=0,b=12,cin=1
+TEST 27 FAIL expected=14 actual=13 inputs=a=0,b=13,cin=1
+TEST 29 FAIL expected=15 actual=14 inputs=a=0,b=14,cin=1
+TEST 31 FAIL expected=16 actual=15 inputs=a=0,b=15,cin=1
+TEST 33 FAIL expected=2  actual=1  inputs=a=1,b=0,cin=1
+TEST 35 FAIL expected=3  actual=2  inputs=a=1,b=1,cin=1
+TEST 37 FAIL expected=4  actual=3  inputs=a=1,b=2,cin=1
+TEST 39 FAIL expected=5  actual=4  inputs=a=1,b=3,cin=1
+```
+
+(Summary: 256 of 512 tests failed.)
+
+(3) The bug is that the carry-in `cin` is never actually used: the module hardwires the first carry as `assign c[0] = 1'b0;` instead of `assign c[0] = cin;`. As a result the adder always behaves as if `cin = 0`, so whenever the testbench drives `cin = 1` the computed result is exactly one less than expected (e.g., `a=0,b=0,cin=1` gives 0 instead of 1, and `a=0,b=15,cin=1` gives 15 instead of 16). The fix is to change line `assign c[0] = 1'b0;` to `assign c[0] = cin;`.
+{"ok":true,"local_proposal_id":"20261202225226-b1948708","remote_proposal_id":"prop_a0892a71969d4e7ebe93d756f3ea48d9","manager":"background"}
+
+Cordis created reactive evolution proposal 20261202225226-b1948708; APM is managing it in the background.

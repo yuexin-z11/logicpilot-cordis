@@ -1,0 +1,6 @@
+round: round4-new  set: new  date: 2026-12-03T13:30:29-05:00
+all inputs unchanged
+adder4_bug2      result: FAIL (128 failing tests; 20 sampled below) CORRECT (line 24)
+mux2_bug2        result: FAIL (3 failing tests; 3 sampled below)  CORRECT (line 10)
+counter4_bug2    result: FAIL (1 failing tests; 1 sampled below)  CORRECT (line 11)
+score: 3 of 3 faulty lines found
