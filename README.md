@@ -71,6 +71,49 @@ LOGICPILOT_DRY_RUN=1 ./logicpilot.sh logicpilot-tests/mux2_bug.v logicpilot-test
 A design that passes never calls the model. A failing one uses a single DeepSeek call, and if you
 run the exact same case again, the answer comes from a local cache (`~/.cache/logicpilot`) for free.
 
+### Input format
+
+```bash
+./logicpilot.sh <module.v> <testbench.v>
+```
+
+Two files, module first, testbench second (if they're swapped, LogicPilot notices and fixes it):
+
+- **Module:** a Verilog file (`.v`) with the design under test. SystemVerilog (`.sv`) works too.
+  Each file must be plain text, contain a `module`, and be under 200 KB.
+- **Testbench:** a Verilog file that instantiates the module, drives inputs, checks outputs and
+  ends with `$finish`. Data files it loads with `$readmemh` (`.hex`, `.mem`, `.dat`) can sit in the
+  same folder.
+
+To get the most out of it, the testbench should print one line per test and a summary at the end:
+
+```
+TEST <n> PASS
+TEST <n> FAIL expected=<value> actual=<value> inputs=<name>=<value>,...
+SUMMARY PASS
+SUMMARY FAIL <k> of <n> failed
+```
+
+Values can be decimal or hex (`0x..`). A minimal checking block looks like this:
+
+```verilog
+if (y === expected)
+    $display("TEST %0d PASS", n);
+else begin
+    fails = fails + 1;
+    $display("TEST %0d FAIL expected=0x%02h actual=0x%02h inputs=a=0x%02h,b=0x%02h,sel=%0d",
+             n, expected, y, a, b, sel);
+end
+...
+if (fails == 0) $display("SUMMARY PASS");
+else            $display("SUMMARY FAIL %0d of %0d failed", fails, n);
+$finish(0);
+```
+
+See `logicpilot-tests/tb_mux2.v` for a complete example. A testbench that prints something else
+still works: it's reported as `UNKNOWN_FORMAT` and the model judges the raw output, but the
+pass/fail verdict is less reliable and you don't get the computed facts.
+
 ### What the output looks like
 
 This is a real run from round 5. The module is a mux whose `sel = 1` branch messes up bit 0
