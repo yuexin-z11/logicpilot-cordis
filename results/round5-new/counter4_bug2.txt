@@ -1,0 +1,19 @@
+=== LogicPilot: /mnt/d/Academia_Trial/Harness/logicpilot-tests/counter4_bug2.v + /mnt/d/Academia_Trial/Harness/logicpilot-tests/tb_counter4.v ===
+inputs: UNCHANGED (input sha256 and folder listing identical before and after)
+  e3a184e1cf0a4444817dc7fd7ba45fbd1a698577ee7ea3ee1669c00170cbb88b  /mnt/d/Academia_Trial/Harness/logicpilot-tests/counter4_bug2.v
+  09a1b0690f2b67918c9b48062f9a477a2e1bbb7d175ce782201cf6a8c76ef23c  /mnt/d/Academia_Trial/Harness/logicpilot-tests/tb_counter4.v
+simulator: SUMMARY FAIL 1 of 21 failed
+result: FAIL (1 failing tests; 1 sampled below)
+  TEST 20 FAIL expected=0 actual=2 inputs=rst=1,en=1,step=reset_en
+
+=== Harness explanation ===
+VERDICT: FAIL
+LINE: 11
+FIX: if (rst) q <= 4'd0; else if (en) q <= q + 4'd1;
+EXPLANATION: The reset check is placed after the enable check, so when both rst and en are asserted the enable branch wins and the counter increments instead of clearing. In TEST 20 rst=1 and en=1, so q was incremented from 1 to 2 rather than being reset to 0, producing actual=2 versus expected=0. Swapping the priority so rst is tested first makes reset dominate and yields the expected 0.
+
+=== Checks ===
+verdict: FAIL (from the simulator)
+cited line 11: if (en)
+model call: called
+LOGICPILOT result=FAIL kind=TEST_FAIL model=called line=11 line_check=ok verdict_check=ok format_ok=1 integrity=1

@@ -1,0 +1,21 @@
+=== LogicPilot: /mnt/d/Academia_Trial/Harness/logicpilot-tests/mux2_bug2.v + /mnt/d/Academia_Trial/Harness/logicpilot-tests/tb_mux2.v ===
+inputs: UNCHANGED (input sha256 and folder listing identical before and after)
+  599ba20fb2a015d82446645d80a8f6d51902a030928f8bc663b046a45f49e6f4  /mnt/d/Academia_Trial/Harness/logicpilot-tests/mux2_bug2.v
+  56d7968212f6d45f999483d7e79995ea9a5cf020e1f113d5e18385221cb68a8e  /mnt/d/Academia_Trial/Harness/logicpilot-tests/tb_mux2.v
+simulator: SUMMARY FAIL 3 of 10 failed
+result: FAIL (3 failing tests; 3 sampled below)
+  TEST 1 FAIL expected=0xff actual=0xfe inputs=a=0x00,b=0xff,sel=1
+  TEST 3 FAIL expected=0x00 actual=0x01 inputs=a=0xff,b=0x00,sel=1
+  TEST 5 FAIL expected=0x5a actual=0x5b inputs=a=0xa5,b=0x5a,sel=1
+
+=== Harness explanation ===
+VERDICT: FAIL
+LINE: 10
+FIX:     assign y = sel ? b : a;
+EXPLANATION: The mux's select branch is wrong: instead of passing b through unchanged when sel=1, it builds a value from the top 7 bits of b shifted down by one ({b[7:1]}) concatenated with bit 0 of a, which effectively computes (b >> 1) with a's LSB substituted in. This produces the observed off-by-one results: with b=0xff it yields 0x7f|a[0]=0xfe instead of 0xff, with b=0x00 it yields 0x00|a[0]=0x01 instead of 0x00, and with b=0x5a it yields 0x2d|a[0]=0x5b instead of 0x5a. The fix is to simply assign y = sel ? b : a so the selected input is passed through unmodified.
+
+=== Checks ===
+verdict: FAIL (from the simulator)
+cited line 10: assign y = sel ? {b[7:1], a[0]} : a;
+model call: called
+LOGICPILOT result=FAIL kind=TEST_FAIL model=called line=10 line_check=ok verdict_check=ok format_ok=1 integrity=1

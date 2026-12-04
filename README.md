@@ -42,7 +42,92 @@ the current terminal (the key is never stored in this repo).
 LOGICPILOT_DRY_RUN=1 ./logicpilot.sh logicpilot-tests/mux2_bug.v logicpilot-tests/tb_mux2.v
 ```
 
-Correct designs report PASS without any model call; broken designs use one DeepSeek call.
+Correct designs report PASS without any model call; broken designs use one DeepSeek call, and an
+identical prompt is answered from a local cache (`~/.cache/logicpilot`) at no cost.
+
+### Example
+
+Input: a mux whose select branch corrupts bit 0 (`logicpilot-tests/mux2_bug2.v`, line 10) and its
+testbench.
+
+```bash
+./logicpilot.sh logicpilot-tests/mux2_bug2.v logicpilot-tests/tb_mux2.v
+```
+
+Output (round 5, paths shortened):
+
+```
+=== LogicPilot: mux2_bug2.v + tb_mux2.v ===
+inputs: UNCHANGED (input sha256 and folder listing identical before and after)
+simulator: SUMMARY FAIL 3 of 10 failed
+result: FAIL (3 failing tests; 3 sampled below)
+  TEST 1 FAIL expected=0xff actual=0xfe inputs=a=0x00,b=0xff,sel=1
+  TEST 3 FAIL expected=0x00 actual=0x01 inputs=a=0xff,b=0x00,sel=1
+  TEST 5 FAIL expected=0x5a actual=0x5b inputs=a=0xa5,b=0x5a,sel=1
+
+=== Harness explanation ===
+VERDICT: FAIL
+LINE: 10
+FIX:     assign y = sel ? b : a;
+EXPLANATION: ... instead of passing b through unchanged when sel=1, it builds a value from the
+top 7 bits of b concatenated with bit 0 of a ...
+
+=== Checks ===
+verdict: FAIL (from the simulator)
+cited line 10: assign y = sel ? {b[7:1], a[0]} : a;
+model call: called
+LOGICPILOT result=FAIL kind=TEST_FAIL model=called line=10 line_check=ok verdict_check=ok format_ok=1 integrity=1
+```
+
+A correct design (`mux2.v`) prints `result: PASS` and `LOGICPILOT result=PASS kind=PASS
+model=skipped`, with no model call. `result=FAIL` means the design is broken, not the harness.
+
+### Use cases
+
+- Debugging a homework or lab module: get the failing cases and a pointer to the likely line
+  instead of reading 512 lines of testbench output.
+- Checking a fix: rerun after editing; a PASS costs no model call.
+- Batch grading or regression: `run-round.sh` runs a set of designs, grades the cited line
+  against an answer key and counts model calls; the machine-readable `LOGICPILOT` line and exit
+  codes make it easy to script.
+- Spotting testbench problems: hangs, missing `$finish`, crashes and unknown output formats are
+  reported as such rather than blamed on the module.
+
+### Robustness
+
+The script, not the model, decides the verdict whenever the simulator output allows it:
+
+| Kind | When |
+|---|---|
+| `PASS` | `SUMMARY PASS`, no `FAIL` lines, clean exit |
+| `TEST_FAIL` | any `TEST n FAIL` line (even if the testbench also claims `SUMMARY PASS`) |
+| `COMPILE_ERROR` | iverilog failed |
+| `TIMEOUT` | vvp ran longer than `LOGICPILOT_SIM_TIMEOUT` (default 20 s), e.g. no `$finish` |
+| `OUTPUT_LIMIT` | more than 2 MB of output (print inside an endless loop) |
+| `CRASH` | vvp exited abnormally, e.g. `$fatal` |
+| `NO_SUMMARY` | some tests passed, then the testbench stopped without `SUMMARY` |
+| `UNKNOWN_FORMAT` | no `TEST`/`SUMMARY` lines; the model judges the raw output |
+
+Other safeguards: compile and simulation run inside a temp directory (waveform dumps never land
+next to the inputs), input hashes and folder listings are compared before and after, x/z values
+get a note instead of false arithmetic, swapped arguments are detected, `.sv` files compile with
+`-g2012`, `$readmemh` data files are copied in, prompts are always kept under the 8000-char limit,
+the model's `VERDICT` is overruled by the simulator and its `LINE` is checked against the file,
+transient gateway errors get exactly one retry, and the course key is redacted from any error.
+
+Exit codes: `0` PASS, `1` design FAIL, `2` usage or input error, `3` model call failed (the
+simulator result is still printed). The last line is machine-readable, e.g.
+`LOGICPILOT result=FAIL kind=TEST_FAIL model=called line=24 line_check=ok ...`.
+
+### Tests
+
+```bash
+# 58 edge-case checks with a fake model: zero real model calls, about 20 s
+./test-edge.sh
+```
+
+Fixtures live in `logicpilot-tests/edge/` (hanging, runaway, undriven, free-form, crashing and
+malformed cases, plus `fake-agent.sh`).
 
 ```bash
 # run and grade the unseen bug variants (3 model calls)
@@ -57,6 +142,7 @@ Correct designs report PASS without any model call; broken designs use one DeepS
 | 2 | unseen bugs | first version | 3 of 3 | adder explanation described the +16/-16 pattern backwards |
 | 3 | original bugs (repeat) | first version | 3 of 3 | consistent with round 1 |
 | 4 | unseen bugs | computed facts + mixed sample + line numbers | 3 of 3 (auto-graded) | adder pattern explained correctly in both directions |
+| 5 | unseen bugs | hardened script (kinds, checks, cache) | 3 of 3 (auto-graded) | verdict and cited line verified for all 3; 3 model calls |
 
 ## Findings
 

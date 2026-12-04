@@ -2,8 +2,8 @@
 # run-round: runs logicpilot.sh on a set of designs and saves each report under results/<round>/
 #
 # usage: ./run-round.sh <round-name> <set>
-# sets: new = unseen bug variants (3 model calls), repeat = original bugs again (3 model calls),
-#       pass = correct designs (0 model calls)
+# sets: new = unseen bug variants (up to 3 model calls; cached answers are reused),
+#       repeat = original bugs with the cache off (3 model calls), pass = correct designs (0 calls)
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then
@@ -39,8 +39,12 @@ for c in $cases; do
   tb=${c##*:}
   log="$out/${module%.v}.txt"
   echo ">>> $module"
-  # keep going if one case errors, so the round still finishes
-  "$here/logicpilot.sh" "$tests/$module" "$tests/$tb" 2>&1 | tee "$log" || true
+  # keep going if one case errors, so the round still finishes; repeat rounds skip the cache
+  if [[ $set_name == repeat ]]; then
+    LOGICPILOT_NO_CACHE=1 "$here/logicpilot.sh" "$tests/$module" "$tests/$tb" 2>&1 | tee "$log" || true
+  else
+    "$here/logicpilot.sh" "$tests/$module" "$tests/$tb" 2>&1 | tee "$log" || true
+  fi
   echo
 done
 
@@ -54,16 +58,20 @@ after=$(cd "$tests" && sha256sum ./*.v)
   fi
   score=0
   graded=0
+  calls=0
   for c in $cases; do
     module=${c%%:*}
     f="$out/${module%.v}.txt"
-    result=$(grep -m1 '^result:' "$f" || echo 'result: ?')
+    status=$(grep -m1 '^LOGICPILOT ' "$f" || echo 'LOGICPILOT result=? kind=? model=?')
+    result=$(grep -oE 'result=[A-Z?]+ kind=[A-Z_?]+' <<<"$status")
+    model=$(grep -oE 'model=[a-z?-]+' <<<"$status")
+    [[ $model == model=called ]] && calls=$((calls + 1))
     grade=""
     # grade: model's LINE: must equal the answer key's faulty line number
     key=$(grep -F "$module|" "$tests/answers.txt" | cut -d'|' -f2- || true)
     if [[ -n $key ]]; then
       want=$(grep -nF "$key" "$tests/$module" | head -n1 | cut -d: -f1)
-      got=$(grep -m1 -oiE '^\**LINE:?\**:? *[0-9]+' "$f" | grep -oE '[0-9]+$' || true)
+      got=$(grep -oE ' line=[0-9]+' <<<"$status" | grep -oE '[0-9]+' || true)
       graded=$((graded + 1))
       if [[ -n $got && $got == "$want" ]]; then
         grade="CORRECT (line $got)"
@@ -72,7 +80,8 @@ after=$(cd "$tests" && sha256sum ./*.v)
         grade="WRONG (said ${got:-none}, bug on line $want)"
       fi
     fi
-    printf '%-16s %-48s %s\n' "${module%.v}" "$result" "$grade"
+    printf '%-16s %-36s %-14s %s\n' "${module%.v}" "$result" "$model" "$grade"
   done
   if (( graded > 0 )); then echo "score: $score of $graded faulty lines found"; fi
+  echo "real model calls this round: $calls"
 } | tee "$out/summary.txt"
