@@ -1,12 +1,19 @@
 # LogicPilot
 
-Course project (slot C12, chips and computer architecture): a Cordis harness that simulates a
-Verilog module with its testbench and explains the most likely bug when tests fail.
+LogicPilot is a course project for slot C12 (chips and computer architecture). You give it a
+Verilog module and its testbench. It runs the simulation, tells you whether the design passed, and
+if it didn't, it points at the line that's probably wrong and explains why in plain English.
 
-## How it works
+It's built on Cordis: the explanation comes from one call to the course model, and everything else
+(running the simulator, reading the results, checking the answer) is done by a local script.
 
-LogicPilot does not run before the simulation and is not a faster simulator: it runs the normal
-simulation itself, then reads the output so you don't have to.
+## Why not just run the simulator?
+
+You can, and LogicPilot doesn't replace it. It runs the same `iverilog` + `vvp` simulation you
+would, so it isn't faster. What it saves you is the next part: reading the output and figuring
+out what went wrong.
+
+Here's what happens when you run it:
 
 ```
 your .v + testbench
@@ -27,66 +34,51 @@ reads the output itself: PASS / FAIL / hang / crash / compile error
                    then checked against the real file
 ```
 
+And here's how that compares to doing it by hand:
+
 | | Running `iverilog` + `vvp` yourself | LogicPilot |
 |---|---|---|
 | Speed | same simulation | same, plus a few seconds for the model call (only on FAIL) |
 | Output | hundreds of raw lines (the adder prints 512) | a short report: up to 20 sample failures, their pattern, one line to look at |
-| Finding the bug | you work out why the outputs are wrong | it points at the line (3 of 3 correct in round 5) and gives a fix |
-| Hang / `$fatal` / odd output | terminal hangs or prints confusing text | reported as `TIMEOUT` / `CRASH` / `UNKNOWN_FORMAT` |
+| Finding the bug | you work out why the outputs are wrong | it points at the line (3 of 3 correct in round 5) and suggests a fix |
+| Hang / `$fatal` / odd output | the terminal hangs or prints something confusing | reported as `TIMEOUT` / `CRASH` / `UNKNOWN_FORMAT` |
 | Scripting | you parse the output yourself | one machine-readable `LOGICPILOT` line and exit codes |
 
-## Layout
+## When it's useful
 
-- `logicpilot.sh`: runs `iverilog` + `vvp` in a temp directory, checks that the inputs are unchanged
-  (sha256 before/after), prints PASS/FAIL with the failing `TEST` lines, and on FAIL makes one
-  `cordis-agent` call to explain the bug from the real simulator output.
-- `run-round.sh`: runs a set of designs (`new`, `repeat` or `pass`), saves each report under
-  `results/<round>/` and grades the model's `LINE:` against `logicpilot-tests/answers.txt`.
-- `logicpilot-tests/`: three designs, each with a correct version, two broken versions and a
-  self-checking testbench; `answers.txt` is the grading key (never sent to the model).
-- `results/`: saved reports from the test rounds.
+- **Debugging a lab.** Say your adder fails 128 of 512 tests. Instead of scrolling through all of
+  them, you get something like "line 24: `cout` uses `c[3]` instead of `c[4]`; every failure is off
+  by exactly 16."
+- **Checking a fix.** Edit, rerun. If it passes, that's instant and doesn't call the model at all.
+- **Grading or regression testing.** `run-round.sh` runs a batch of designs, checks the cited line
+  against an answer key and counts how many model calls it used. The last line of every report
+  and the exit code are easy to read from another script.
+- **Catching testbench mistakes.** If the testbench hangs, crashes or forgets `$finish`, LogicPilot
+  says so instead of blaming your module.
 
-| Design | Broken file | Injected bug |
-|---|---|---|
-| 4-bit ripple-carry adder | `adder4_bug.v` | carry-in ignored in the first stage |
-| 8-bit 2:1 mux | `mux2_bug.v` | select inverted |
-| 4-bit counter | `counter4_bug.v` | counts even when `en = 0` |
-| 4-bit ripple-carry adder | `adder4_bug2.v` | carry-out taken from the wrong stage |
-| 8-bit 2:1 mux | `mux2_bug2.v` | bit 0 always comes from `a` |
-| 4-bit counter | `counter4_bug2.v` | enable has priority over reset |
+## Getting started
 
-The prompt sent to the harness contains only real simulator output: a mixed sample of failing
-`TEST` lines (first 5, 10 spread through the middle, last 5), each with computed facts
-(`actual-expected`, differing bits), and the module source with comments stripped and original
-line numbers kept. The harness replies as `VERDICT / LINE / FIX / EXPLANATION`.
-
-Testbench output format: `TEST <n> PASS`, `TEST <n> FAIL expected=<v> actual=<v> inputs=<...>`,
-then `SUMMARY PASS` or `SUMMARY FAIL <k> of <n> failed`.
-
-## Usage
-
-Requires Icarus Verilog and the Cordis package, with the course environment variables exported in
-the current terminal (the key is never stored in this repo).
+You'll need Icarus Verilog, the Cordis package, and the course environment variables exported in
+your terminal. The API key is never stored in this repo; it only lives in your shell.
 
 ```bash
 ./logicpilot.sh logicpilot-tests/adder4_bug.v logicpilot-tests/tb_adder4.v
-# preview the prompt without a model call
+
+# see the prompt that would be sent, without calling the model
 LOGICPILOT_DRY_RUN=1 ./logicpilot.sh logicpilot-tests/mux2_bug.v logicpilot-tests/tb_mux2.v
 ```
 
-Correct designs report PASS without any model call; broken designs use one DeepSeek call, and an
-identical prompt is answered from a local cache (`~/.cache/logicpilot`) at no cost.
+A design that passes never calls the model. A failing one uses a single DeepSeek call, and if you
+run the exact same case again, the answer comes from a local cache (`~/.cache/logicpilot`) for free.
 
-### Example
+### What the output looks like
 
-Input: a mux whose select branch corrupts bit 0 (`logicpilot-tests/mux2_bug2.v`, line 10) and its
-testbench.
+This is a real run from round 5. The module is a mux whose `sel = 1` branch messes up bit 0
+(`logicpilot-tests/mux2_bug2.v`, line 10):
 
 ```bash
 ./logicpilot.sh logicpilot-tests/mux2_bug2.v logicpilot-tests/tb_mux2.v
 ```
-
-Output (round 5, paths shortened):
 
 ```
 === LogicPilot: mux2_bug2.v + tb_mux2.v ===
@@ -111,82 +103,117 @@ model call: called
 LOGICPILOT result=FAIL kind=TEST_FAIL model=called line=10 line_check=ok verdict_check=ok format_ok=1 integrity=1
 ```
 
-A correct design (`mux2.v`) prints `result: PASS` and `LOGICPILOT result=PASS kind=PASS
-model=skipped`, with no model call. `result=FAIL` means the design is broken, not the harness.
+A common point of confusion: `result=FAIL` means the *design* is broken, not LogicPilot.
+Run it on the correct `mux2.v` and you get `result: PASS` and
+`LOGICPILOT result=PASS kind=PASS model=skipped`, with no model call.
 
-### Use cases
+## What's in the repo
 
-- Debugging a homework or lab module: get the failing cases and a pointer to the likely line
-  instead of reading 512 lines of testbench output (for example, "line 24: `cout` uses `c[3]`
-  instead of `c[4]`; every failure is off by exactly 16").
-- Checking a fix: rerun after editing; a PASS costs no model call.
-- Batch grading or regression: `run-round.sh` runs a set of designs, grades the cited line
-  against an answer key and counts model calls; the machine-readable `LOGICPILOT` line and exit
-  codes make it easy to script.
-- Spotting testbench problems: hangs, missing `$finish`, crashes and unknown output formats are
-  reported as such rather than blamed on the module.
+- `logicpilot.sh` is the main script. It compiles and simulates in a temp folder, makes sure your
+  files weren't touched (sha256 before and after), prints PASS or FAIL with the failing tests, and
+  on a FAIL asks the model to explain the bug from the real simulator output.
+- `run-round.sh` runs a whole set of designs (`new`, `repeat` or `pass`), saves each report under
+  `results/<round>/` and grades the model's `LINE:` against `logicpilot-tests/answers.txt`.
+- `logicpilot-tests/` holds three small designs. Each has a correct version, two broken versions
+  and a self-checking testbench. `answers.txt` is the grading key and is never shown to the model.
+- `results/` has the saved reports from every test round.
 
-### Robustness
+The planted bugs:
 
-The script, not the model, decides the verdict whenever the simulator output allows it:
+| Design | Broken file | Bug |
+|---|---|---|
+| 4-bit ripple-carry adder | `adder4_bug.v` | carry-in is ignored in the first stage |
+| 8-bit 2:1 mux | `mux2_bug.v` | select is inverted |
+| 4-bit counter | `counter4_bug.v` | counts even when `en = 0` |
+| 4-bit ripple-carry adder | `adder4_bug2.v` | carry-out comes from the wrong stage |
+| 8-bit 2:1 mux | `mux2_bug2.v` | bit 0 always comes from `a` |
+| 4-bit counter | `counter4_bug2.v` | enable wins over reset |
 
-| Kind | When |
+The testbenches all print the same simple format: `TEST <n> PASS` or
+`TEST <n> FAIL expected=<v> actual=<v> inputs=<...>`, then `SUMMARY PASS` or
+`SUMMARY FAIL <k> of <n> failed`.
+
+### What the model actually sees
+
+Only real simulator output, never anything made up:
+
+- a sample of failing tests (the first 5, 10 spread across the middle, and the last 5)
+- for each one, the exact difference (`actual - expected`) and which bits differ, worked out by
+  the script so the model doesn't have to do arithmetic
+- the module source with comments removed (so hints like `// bug here` can't leak) and the
+  original line numbers kept
+
+It answers in four parts: `VERDICT / LINE / FIX / EXPLANATION`.
+
+## Handling the weird cases
+
+LogicPilot is meant to hold up when things go wrong, not just on the happy path. Wherever the simulator
+output is clear, the script decides the result itself and doesn't trust the model:
+
+| Kind | What happened |
 |---|---|
 | `PASS` | `SUMMARY PASS`, no `FAIL` lines, clean exit |
-| `TEST_FAIL` | any `TEST n FAIL` line (even if the testbench also claims `SUMMARY PASS`) |
-| `COMPILE_ERROR` | iverilog failed |
-| `TIMEOUT` | vvp ran longer than `LOGICPILOT_SIM_TIMEOUT` (default 20 s), e.g. no `$finish` |
-| `OUTPUT_LIMIT` | more than 2 MB of output (print inside an endless loop) |
-| `CRASH` | vvp exited abnormally, e.g. `$fatal` |
-| `NO_SUMMARY` | some tests passed, then the testbench stopped without `SUMMARY` |
-| `UNKNOWN_FORMAT` | no `TEST`/`SUMMARY` lines; the model judges the raw output |
+| `TEST_FAIL` | at least one `TEST n FAIL` line (even if the testbench also claims `SUMMARY PASS`) |
+| `COMPILE_ERROR` | iverilog couldn't compile it |
+| `TIMEOUT` | ran longer than `LOGICPILOT_SIM_TIMEOUT` (20 s by default), e.g. no `$finish` |
+| `OUTPUT_LIMIT` | printed more than 2 MB (usually a print inside an endless loop) |
+| `CRASH` | vvp died, e.g. on `$fatal` |
+| `NO_SUMMARY` | some tests ran, then the testbench stopped without a `SUMMARY` |
+| `UNKNOWN_FORMAT` | no `TEST`/`SUMMARY` lines at all, so the model judges the raw output |
 
-Other safeguards: compile and simulation run inside a temp directory (waveform dumps never land
-next to the inputs), input hashes and folder listings are compared before and after, x/z values
-get a note instead of false arithmetic, swapped arguments are detected, `.sv` files compile with
-`-g2012`, `$readmemh` data files are copied in, prompts are always kept under the 8000-char limit,
-the model's `VERDICT` is overruled by the simulator and its `LINE` is checked against the file,
-transient gateway errors get exactly one retry, and the course key is redacted from any error.
+A few other things it takes care of:
 
-Exit codes: `0` PASS, `1` design FAIL, `2` usage or input error, `3` model call failed (the
-simulator result is still printed). The last line is machine-readable, e.g.
-`LOGICPILOT result=FAIL kind=TEST_FAIL model=called line=24 line_check=ok ...`.
+- Waveform dumps and other files land in a temp folder, never next to your sources.
+- Undriven `x`/`z` values get a note instead of nonsense arithmetic.
+- If you pass the testbench first by mistake, it notices and swaps them.
+- `.sv` files compile with `-g2012`, and `$readmemh` data files get copied in.
+- Prompts always stay under the 8000-character limit.
+- If the model's verdict disagrees with the simulator, the simulator wins. The line it cites is
+  checked against the actual file.
+- A temporary gateway error gets exactly one retry, never a loop.
+- The course key is blanked out of any error message.
 
-### Tests
+Exit codes: `0` pass, `1` the design failed, `2` bad usage or input, `3` the model call failed (you
+still get the simulator result).
+
+### Testing the harness itself
 
 ```bash
-# 58 edge-case checks with a fake model: zero real model calls, about 20 s
+# 58 edge-case checks using a fake model: no real model calls, about 20 s
 ./test-edge.sh
 ```
 
-This checks the harness itself, not a design: run it after changing `logicpilot.sh` to confirm
-every edge case is still handled. Fixtures live in `logicpilot-tests/edge/` (hanging, runaway, undriven, free-form, crashing and
-malformed cases, plus `fake-agent.sh`).
+This tests LogicPilot, not a design. Run it after any change to `logicpilot.sh` to make sure
+nothing broke. The tricky inputs it uses (hanging, runaway, undriven, free-form, crashing and
+malformed testbenches, plus `fake-agent.sh`) are in `logicpilot-tests/edge/`.
+
+To grade the model on the unseen bugs (3 model calls):
 
 ```bash
-# run and grade the unseen bug variants (3 model calls)
 ./run-round.sh round5-new new
 ```
 
 ## Results
 
-| Round | Set | Script | Faulty line found | Notes |
+| Round | Set | Script version | Faulty line found | Notes |
 |---|---|---|---|---|
 | 1 | original bugs | first version | 3 of 3 | correct diagnoses |
-| 2 | unseen bugs | first version | 3 of 3 | adder explanation described the +16/-16 pattern backwards |
-| 3 | original bugs (repeat) | first version | 3 of 3 | consistent with round 1 |
-| 4 | unseen bugs | computed facts + mixed sample + line numbers | 3 of 3 (auto-graded) | adder pattern explained correctly in both directions |
+| 2 | unseen bugs | first version | 3 of 3 | adder explanation got the +16/-16 pattern backwards |
+| 3 | original bugs (repeat) | first version | 3 of 3 | same answers as round 1 |
+| 4 | unseen bugs | computed facts + mixed sample + line numbers | 3 of 3 (auto-graded) | adder pattern explained correctly both ways |
 | 5 | unseen bugs | hardened script (kinds, checks, cache) | 3 of 3 (auto-graded) | verdict and cited line verified for all 3; 3 model calls |
 
-## Findings
+## What the project found
 
-- Cordis evolution is instruction-only. Every evolution (v0.0.1-v0.0.4) changed only
-  `skills/main/SKILL.md`, including a proposal that explicitly asked to change
-  `bin/cordis-agent.mjs`; the server reported `changed_files: ['skills/main/SKILL.md']` and called
-  the result an "instruction-only harness".
-- The runner makes a single chat call with no tool execution, so on its own the harness invented
-  simulator output that looked real. `logicpilot.sh` runs the tools and sends only real output.
-- Giving the model exact computed facts fixed its arithmetic error on the adder pattern.
-- Every `cordis-agent` run also submits an automatic evolution proposal (one GLM job per run).
-  Proposals that carried long prompts failed with "GLM did not return a bootstrap JSON object";
-  short proposals succeeded.
+- **Cordis evolution only changes instructions.** All four evolutions (v0.0.1 to v0.0.4) only
+  touched `skills/main/SKILL.md`. Even a proposal that explicitly asked to change
+  `bin/cordis-agent.mjs` came back with `changed_files: ['skills/main/SKILL.md']` and
+  called the result an "instruction-only harness".
+- **On its own, the harness made things up.** The runner makes a single chat call and can't run
+  tools, so the first version invented simulator output that looked completely real. That's why
+  `logicpilot.sh` runs the tools itself and only sends real output.
+- **Giving the model the numbers fixed its math.** Once the script started computing the exact
+  differences, the model stopped getting the adder pattern backwards.
+- **Every run also costs a GLM job.** Each `cordis-agent` run quietly submits an evolution
+  proposal. The ones with long prompts failed with "GLM did not return a bootstrap JSON object";
+  short ones went through.
