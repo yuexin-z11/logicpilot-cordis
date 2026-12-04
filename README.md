@@ -3,6 +3,38 @@
 Course project (slot C12, chips and computer architecture): a Cordis harness that simulates a
 Verilog module with its testbench and explains the most likely bug when tests fail.
 
+## How it works
+
+LogicPilot does not run before the simulation and is not a faster simulator: it runs the normal
+simulation itself, then reads the output so you don't have to.
+
+```
+your .v + testbench
+        |
+        v
+logicpilot.sh --> iverilog + vvp (the normal simulation, in a temp folder)
+        |
+        v
+reads the output itself: PASS / FAIL / hang / crash / compile error
+        |
+        +-- PASS --> done, no model call
+        |
+        +-- FAIL --> picks failing tests, works out the exact facts,
+                     sends them with your module to the model once
+                         |
+                         v
+                   likely bad line + fix + explanation,
+                   then checked against the real file
+```
+
+| | Running `iverilog` + `vvp` yourself | LogicPilot |
+|---|---|---|
+| Speed | same simulation | same, plus a few seconds for the model call (only on FAIL) |
+| Output | hundreds of raw lines (the adder prints 512) | a short report: up to 20 sample failures, their pattern, one line to look at |
+| Finding the bug | you work out why the outputs are wrong | it points at the line (3 of 3 correct in round 5) and gives a fix |
+| Hang / `$fatal` / odd output | terminal hangs or prints confusing text | reported as `TIMEOUT` / `CRASH` / `UNKNOWN_FORMAT` |
+| Scripting | you parse the output yourself | one machine-readable `LOGICPILOT` line and exit codes |
+
 ## Layout
 
 - `logicpilot.sh`: runs `iverilog` + `vvp` in a temp directory, checks that the inputs are unchanged
@@ -85,7 +117,8 @@ model=skipped`, with no model call. `result=FAIL` means the design is broken, no
 ### Use cases
 
 - Debugging a homework or lab module: get the failing cases and a pointer to the likely line
-  instead of reading 512 lines of testbench output.
+  instead of reading 512 lines of testbench output (for example, "line 24: `cout` uses `c[3]`
+  instead of `c[4]`; every failure is off by exactly 16").
 - Checking a fix: rerun after editing; a PASS costs no model call.
 - Batch grading or regression: `run-round.sh` runs a set of designs, grades the cited line
   against an answer key and counts model calls; the machine-readable `LOGICPILOT` line and exit
@@ -126,7 +159,8 @@ simulator result is still printed). The last line is machine-readable, e.g.
 ./test-edge.sh
 ```
 
-Fixtures live in `logicpilot-tests/edge/` (hanging, runaway, undriven, free-form, crashing and
+This checks the harness itself, not a design: run it after changing `logicpilot.sh` to confirm
+every edge case is still handled. Fixtures live in `logicpilot-tests/edge/` (hanging, runaway, undriven, free-form, crashing and
 malformed cases, plus `fake-agent.sh`).
 
 ```bash
