@@ -1,356 +1,247 @@
 # LogicPilot
 
-LogicPilot is a course project for slot C12 (chips and computer architecture). You give it a
-Verilog module and its testbench. It runs the simulation, tells you whether the design passed, and
-if it didn't, it points at the line that's probably wrong and explains why in plain English.
+LogicPilot is a course project for slot C12 (chips and computer architecture, Builder track). It
+automates a bounded logic-synthesis experiment: it takes one small design, compares three approved
+synthesis recipes, lets a Cordis harness propose new recipes within a fixed evaluation budget, and
+reports which results are equivalent to the RTL and how they trade cell count against delay.
 
-It's built on Cordis: the explanation comes from one call to the course model, and everything else
-(running the simulator, reading the results, checking the answer) is done by a local script.
+| C12 brief | How LogicPilot does it |
+|---|---|
+| Automate a bounded synthesis experiment | `run-experiment.sh` runs the whole experiment from one command and stops when the budget is spent |
+| Compare three recipes on one small design | three approved ABC recipes (`recipes/approved/`) on an 8-bit ALU (`design/alu8.v`) |
+| Equivalent behavior plus measured cell count and delay | every netlist is proven equivalent twice (ABC `cec` and a Yosys SAT miter against the RTL), then cells, area and delay are measured |
+| Multi-objective search with a frozen evaluation budget | the budget and all inputs are hashed when an experiment starts; model proposals fill the remaining slots; the result is the Pareto front of cells vs delay |
+| Persona: EDA research student | the scripts do what a research student would do by hand, and keep a ledger of every run |
+| Tools: logic synthesis and equivalence checker | Yosys + ABC for synthesis, ABC `cec` + Yosys `sat` for equivalence |
+| Inputs: RTL, constraints, approved recipes | `design/alu8.v`, `design/constraints.txt`, `recipes/approved/*.abc` |
+| Evolves: synthesis recipe | the Cordis harness proposes the next recipe from the results table (`cordis-harness/`) |
 
-## Why not just run the simulator?
-
-You can, and LogicPilot doesn't replace it. It runs the same `iverilog` + `vvp` simulation you
-would, so it isn't faster. What it saves you is the next part: reading the output and figuring
-out what went wrong.
-
-Here's what happens when you run it:
+## How it works
 
 ```
-your .v + testbench
+design/alu8.v + constraints.txt + recipes/approved/*.abc
         |
         v
-logicpilot.sh --> iverilog + vvp (the normal simulation, in a temp folder)
+run-experiment.sh  -- freezes inputs and budget (frozen.txt)
+        |
+        +-- for each approved recipe, then each model proposal:
+        |       synth-eval.sh
+        |         1. check the recipe against the ABC command allowlist
+        |         2. Yosys: RTL -> generic gates
+        |         3. ABC: run the recipe, map to lib/tiny.genlib
+        |         4. equivalence: ABC cec + Yosys SAT miter vs the RTL
+        |         5. measure cells, area, delay; check the delay limit
+        |       -> one row in ledger.tsv
+        |
+        +-- while budget is left: send the ledger to the Cordis harness,
+        |   get back "RECIPE: ..." (one model call), evaluate it
         |
         v
-reads the output itself: PASS / FAIL / hang / crash / compile error
-        |
-        +-- PASS --> done, no model call
-        |
-        +-- FAIL --> picks failing tests, works out the exact facts,
-                     sends them with your module to the model once
-                         |
-                         v
-                   likely bad line + fix + explanation,
-                   then checked against the real file
+pareto.tsv + report.md  (equivalent, feasible, non-dominated results)
 ```
 
-And here's how that compares to doing it by hand:
-
-| | Running `iverilog` + `vvp` yourself | LogicPilot |
-|---|---|---|
-| Speed | same simulation | same, plus a few seconds for the model call (only on FAIL) |
-| Output | hundreds of raw lines (the adder prints 512) | a short report: up to 20 sample failures, their pattern, one line to look at |
-| Finding the bug | you work out why the outputs are wrong | it points at the line (3 of 3 correct in round 5) and suggests a fix |
-| Hang / `$fatal` / odd output | the terminal hangs or prints something confusing | reported as `TIMEOUT` / `CRASH` / `UNKNOWN_FORMAT` |
-| Scripting | you parse the output yourself | one machine-readable `LOGICPILOT` line and exit codes |
-
-## When it's useful
-
-- **Debugging a lab.** Say your adder fails 128 of 512 tests. Instead of scrolling through all of
-  them, you get something like "line 24: `cout` uses `c[3]` instead of `c[4]`; every failure is off
-  by exactly 16."
-- **Checking a fix.** Edit, rerun. If it passes, that's instant and doesn't call the model at all.
-- **Grading or regression testing.** `run-round.sh` runs a batch of designs, checks the cited line
-  against an answer key and counts how many model calls it used. The last line of every report
-  and the exit code are easy to read from another script.
-- **Catching testbench mistakes.** If the testbench hangs, crashes or forgets `$finish`, LogicPilot
-  says so instead of blaming your module.
+The model never runs anything. It only reads the results table and suggests the next recipe. The
+scripts check that suggestion, run the tools, verify equivalence and measure the result, so a bad
+or invented suggestion can't produce a wrong answer; at worst it wastes one slot of the budget.
 
 ## Getting started
 
-You'll need Icarus Verilog, the Cordis package, and the course environment variables exported in
-your terminal. The API key is never stored in this repo; it only lives in your shell.
-
-It runs on Linux (including WSL) and should run on macOS (checked by hiding the Linux-only tools,
-not yet on a real Mac). On a Mac, install Icarus Verilog with
-`brew install icarus-verilog`; `brew install coreutils` is optional (without it, the scripts use
-`shasum` and `perl` for checksums and time limits, which macOS already has).
+You'll need Yosys (which includes ABC), and for the model proposals, the Cordis package with the
+course environment variables exported in your terminal. The API key is never stored in this repo.
 
 ```bash
-./logicpilot.sh logicpilot-tests/adder4_bug.v logicpilot-tests/tb_adder4.v
-
-# see the prompt that would be sent, without calling the model
-LOGICPILOT_DRY_RUN=1 ./logicpilot.sh logicpilot-tests/mux2_bug.v logicpilot-tests/tb_mux2.v
+# Linux / WSL
+sudo apt install yosys
+# macOS
+brew install yosys
 ```
 
-A design that passes never calls the model. A failing one uses a single DeepSeek call, and if you
-run the exact same case again, the answer comes from a local cache (`~/.cache/logicpilot`) for free.
-
-### Input format
+Evaluate one recipe:
 
 ```bash
-./logicpilot.sh <module.v> <testbench.v>
+./synth-eval.sh recipes/approved/area.abc
 ```
 
-Two files, module first, testbench second (if they're swapped, LogicPilot notices and fixes it):
-
-- **Module:** a Verilog file (`.v`) with the design under test. SystemVerilog (`.sv`) works too.
-  Each file must be plain text, contain a `module`, and be under 200 KB.
-- **Testbench:** a Verilog file that instantiates the module, drives inputs, checks outputs and
-  ends with `$finish`. Data files it loads with `$readmemh` (`.hex`, `.mem`, `.dat`) can sit in the
-  same folder.
-
-To get the most out of it, the testbench should print one line per test and a summary at the end:
-
 ```
-TEST <n> PASS
-TEST <n> FAIL expected=<value> actual=<value> inputs=<name>=<value>,...
-SUMMARY PASS
-SUMMARY FAIL <k> of <n> failed
+=== synth-eval: alu8 ===
+recipe: dch; map -a
+abc:    strash; dch; map -a
+equivalence: abc_cec=PASS yosys_sat=PASS
+cells: 275   area: 462.50   delay: 29.40 (max 30, feasible: yes)
+EVAL status=OK equiv=PASS cells=275 area=462.50 delay=29.40 feasible=yes integrity=1
 ```
 
-Values can be decimal or hex (`0x..`). A minimal checking block looks like this:
-
-```verilog
-if (y === expected)
-    $display("TEST %0d PASS", n);
-else begin
-    fails = fails + 1;
-    $display("TEST %0d FAIL expected=0x%02h actual=0x%02h inputs=a=0x%02h,b=0x%02h,sel=%0d",
-             n, expected, y, a, b, sel);
-end
-...
-if (fails == 0) $display("SUMMARY PASS");
-else            $display("SUMMARY FAIL %0d of %0d failed", fails, n);
-$finish(0);
-```
-
-See `logicpilot-tests/tb_mux2.v` for a complete example. A testbench that prints something else
-still works: it's reported as `UNKNOWN_FORMAT` and the model judges the raw output, but the
-pass/fail verdict is less reliable and you don't get the computed facts.
-
-### What the output looks like
-
-This is a real run from round 5. The module is a mux whose `sel = 1` branch messes up bit 0
-(`logicpilot-tests/mux2_bug2.v`, line 10):
+Run a whole experiment (3 approved recipes plus up to 3 model proposals with the default budget):
 
 ```bash
-./logicpilot.sh logicpilot-tests/mux2_bug2.v logicpilot-tests/tb_mux2.v
+./run-experiment.sh exp1
+
+# see the prompt the model would get, without calling it
+SYNTH_DRY_RUN=1 ./run-experiment.sh exp1-dry
 ```
 
+Each experiment gets its own folder under `results/<name>/` with `frozen.txt` (input hashes),
+`ledger.tsv` (every evaluation), `pareto.tsv`, `report.md`, and one `eval-<n>/` folder per recipe
+holding the mapped netlist and tool logs. Rerunning the same name resumes it without spending more
+budget; if any frozen input changed, it refuses and asks for a new name.
+
+### Example run
+
+This run used the fake model from the tests, so the proposals are canned, but every number was
+measured by the real tools:
+
 ```
-=== LogicPilot: mux2_bug2.v + tb_mux2.v ===
-inputs: UNCHANGED (input sha256 and folder listing identical before and after)
-simulator: SUMMARY FAIL 3 of 10 failed
-result: FAIL (3 failing tests; 3 sampled below)
-  TEST 1 FAIL expected=0xff actual=0xfe inputs=a=0x00,b=0xff,sel=1
-  TEST 3 FAIL expected=0x00 actual=0x01 inputs=a=0xff,b=0x00,sel=1
-  TEST 5 FAIL expected=0x5a actual=0x5b inputs=a=0xa5,b=0x5a,sel=1
+started experiment t1 (budget 6, frozen in frozen.txt)
+approved recipes:
+  #1  approved:area      OK             cells=275  delay=29.40  dch; map -a
+  #2  approved:balanced  OK             cells=304  delay=22.60  balance; rewrite; refactor; balance; rewrite -z; refactor -z; balance; map
+  #3  approved:delay     OK             cells=314  delay=19.60  dch; if -g; strash; dch; map
+asking the model for recipe #4 (budget left: 3)
+  #4  model              OK             cells=276  delay=23.00  dc2; dch; map
+asking the model for recipe #5 (budget left: 2)
+  #5  model              OK             cells=270  delay=29.20  dch -f; map -a
+asking the model for recipe #6 (budget left: 1)
+  #6  model              OK             cells=305  delay=20.60  rewrite; resub -K 8; dch; map
 
-=== Harness explanation ===
-VERDICT: FAIL
-LINE: 10
-FIX:     assign y = sel ? b : a;
-EXPLANATION: ... instead of passing b through unchanged when sel=1, it builds a value from the
-top 7 bits of b concatenated with bit 0 of a ...
-
-=== Checks ===
-verdict: FAIL (from the simulator)
-cited line 10: assign y = sel ? {b[7:1], a[0]} : a;
-model call: called
-LOGICPILOT result=FAIL kind=TEST_FAIL model=called line=10 line_check=ok verdict_check=ok format_ok=1 integrity=1
+pareto front (cells vs delay):
+  #5  model              cells=270  delay=29.20  dch -f; map -a
+  #4  model              cells=276  delay=23.00  dc2; dch; map
+  #2  approved:balanced  cells=304  delay=22.60  balance; rewrite; refactor; balance; rewrite -z; refactor -z; balance; map
+  #6  model              cells=305  delay=20.60  rewrite; resub -K 8; dch; map
+  #3  approved:delay     cells=314  delay=19.60  dch; if -g; strash; dch; map
+evaluations used: 6 of 6; model calls this run: 3
+EXPERIMENT name=t1 used=6 budget=6 calls=3 pareto=5
 ```
 
-A common point of confusion: `result=FAIL` means the *design* is broken, not LogicPilot.
-Run it on the correct `mux2.v` and you get `result: PASS` and
-`LOGICPILOT result=PASS kind=PASS model=skipped`, with no model call.
+Recipe #5 beat the approved area recipe on both objectives (270 cells at delay 29.2 vs 275 at
+29.4), so the approved one drops off the front.
 
-## What's in the repo
+## Inputs
 
-- `logicpilot.sh` is the main script. It compiles and simulates in a temp folder, makes sure your
-  files weren't touched (sha256 before and after), prints PASS or FAIL with the failing tests, and
-  on a FAIL asks the model to explain the bug from the real simulator output.
-- `run-round.sh` runs a whole set of designs (`new`, `repeat` or `pass`), saves each report under
-  `results/<round>/` and grades the model's `LINE:` against `logicpilot-tests/answers.txt`.
-- `logicpilot-tests/` holds three small designs. Each has a correct version, two broken versions
-  and a self-checking testbench. `answers.txt` is the grading key and is never shown to the model.
-- `results/` has the saved reports from every test round.
-- `cordis-harness/` holds the Cordis harness instructions. `SKILL.md` and `apm.yml` match the
-  installed harness (v0.0.6). `history/v0.0.1.md` to `history/v0.0.7.md` are every version Cordis
-  evolution produced: up to v0.0.4 the skill described running the tools, which the runner can't
-  do; v0.0.5 and v0.0.6 came from two short evolution requests and describe the real job (judge
-  only the supplied simulator output, never contradict the script's verdict, use LINE 0 when the
-  module is not at fault, reply as `VERDICT / LINE / FIX / EXPLANATION`). `target.md` is the
-  hand-written target those requests aimed for. The live, signed harness is under
-  `~/.local/share/cogentive/cordis/`; the Cordis runtime code (`bin/`, `lib/`) belongs to
-  Cogentive and isn't copied here.
+### Design and constraints
 
-The planted bugs:
+`design/alu8.v` is an 8-bit ALU (add, sub, and, or, xor, signed less-than, shift left, shift
+right) with a zero flag. `design/constraints.txt` sets the rest:
 
-| Design | Broken file | Bug |
+```
+top=alu8
+rtl=design/alu8.v
+library=lib/tiny.genlib
+budget=6          # total evaluations per experiment, approved recipes included
+max_delay=30      # results slower than this are infeasible
+```
+
+`lib/tiny.genlib` is a small teaching cell library (INV, BUF, NAND2, NOR2, AND2, OR2, XOR2,
+XNOR2, AOI21, OAI21, MUX2) with an area per cell and a delay per pin, in ABC's genlib format.
+Delay is in the library's own units. `lib/cells.v` has a Verilog model of each cell so Yosys can
+check the mapped netlist against the RTL.
+
+### Recipes
+
+A recipe is a list of ABC commands separated by `;` (comments with `#` are fine). The three
+approved ones:
+
+| Recipe | Commands | Aims for |
 |---|---|---|
-| 4-bit ripple-carry adder | `adder4_bug.v` | carry-in is ignored in the first stage |
-| 8-bit 2:1 mux | `mux2_bug.v` | select is inverted |
-| 4-bit counter | `counter4_bug.v` | counts even when `en = 0` |
-| 4-bit ripple-carry adder | `adder4_bug2.v` | carry-out comes from the wrong stage |
-| 8-bit 2:1 mux | `mux2_bug2.v` | bit 0 always comes from `a` |
-| 4-bit counter | `counter4_bug2.v` | enable wins over reset |
+| `area.abc` | `dch; map -a` | fewest cells |
+| `balanced.abc` | `balance; rewrite; refactor; balance; rewrite -z; refactor -z; balance; map` | the classic resyn2-style middle ground |
+| `delay.abc` | `dch; if -g; strash; dch; map` | lowest delay |
 
-The testbenches all print the same simple format: `TEST <n> PASS` or
-`TEST <n> FAIL expected=<v> actual=<v> inputs=<...>`, then `SUMMARY PASS` or
-`SUMMARY FAIL <k> of <n> failed`.
+Every recipe, approved or proposed, has to pass an allowlist before it runs:
 
-### What the model actually sees
+- Allowed: `strash`, `balance`, `rewrite`, `refactor`, `resub` (with `-z`, `-l`, `-K 4-16`,
+  `-N 1-3` where they apply), `dch`, `dch -f`, `dc2`, `fraig`, `ifraig`, `if -g`, `if -K 2-6`.
+- The last command must be a mapper: `map`, `map -a` or `amap`, and only there.
+- At most 20 commands and 300 characters.
+- Anything else is rejected before ABC starts, including `system`, `source`, `write_*`,
+  redirects and shell syntax.
 
-Only real simulator output, never anything made up:
+The script always starts with `strash` and adds one after any `if`, so recipes don't have to
+worry about network types.
 
-- a sample of failing tests (the first 5, 10 spread across the middle, and the last 5)
-- for each one, the exact difference (`actual - expected`) and which bits differ, worked out by
-  the script so the model doesn't have to do arithmetic
-- the module source with comments removed (so hints like `// bug here` can't leak) and the
-  original line numbers kept
+## Safeguards
 
-It answers in four parts: `VERDICT / LINE / FIX / EXPLANATION`.
+- **Frozen budget.** The budget, the RTL, the constraints, the library, the cell models, the
+  approved recipes and `synth-eval.sh` itself are hashed into `frozen.txt` when an experiment
+  starts. Every proposal uses one slot, even if it's invalid or a repeat, so the number of model
+  calls can never exceed `budget - approved recipes`. There's also a hard cap of 50.
+- **Two independent equivalence checks.** ABC's `cec` compares the mapped netlist with Yosys's
+  generic netlist; Yosys proves a miter between the mapped netlist and the original RTL with SAT.
+  A result only counts if both pass.
+- **Nothing written next to the inputs.** All tools run in a temp folder, and the inputs are
+  hashed before and after each evaluation.
+- **Hostile or broken proposals do nothing.** They're rejected by the allowlist and logged.
+- **Time limits** on every tool run (`SYNTH_TIMEOUT`, default 120 s) and on the model call
+  (`SYNTH_AGENT_TIMEOUT`, default 240 s).
+- **The course key is redacted** from anything printed or saved.
 
-## Handling the weird cases
+Exit codes for `synth-eval.sh`: `0` equivalent, `1` not equivalent, `2` invalid recipe or input,
+`3` tool error or timeout. Its last line is machine-readable (`EVAL status=... cells=...`), and
+`run-experiment.sh` ends with `EXPERIMENT name=... used=... budget=... calls=... pareto=...`.
 
-LogicPilot is meant to hold up when things go wrong, not just on the happy path. Wherever the
-simulator output is clear, the script decides the result itself and doesn't trust the model:
-
-| Kind | What happened |
-|---|---|
-| `PASS` | `SUMMARY PASS`, no `FAIL` lines, clean exit |
-| `TEST_FAIL` | at least one `TEST n FAIL` line (even if the testbench also claims `SUMMARY PASS`) |
-| `COMPILE_ERROR` | iverilog couldn't compile it |
-| `TIMEOUT` | ran longer than `LOGICPILOT_SIM_TIMEOUT` (20 s by default), e.g. no `$finish` |
-| `OUTPUT_LIMIT` | printed more than 2 MB (usually a print inside an endless loop) |
-| `CRASH` | vvp died, e.g. on `$fatal` |
-| `NO_SUMMARY` | some tests ran, then the testbench stopped without a `SUMMARY` |
-| `UNKNOWN_FORMAT` | no `TEST`/`SUMMARY` lines at all, so the model judges the raw output |
-
-A few other things it takes care of:
-
-- Waveform dumps and other files land in a temp folder, never next to your sources.
-- Undriven `x`/`z` values get a note instead of nonsense arithmetic.
-- If you pass the testbench first by mistake, it notices and swaps them.
-- `.sv` files compile with `-g2012`, and `$readmemh` data files get copied in.
-- Prompts always stay under the 8000-character limit.
-- If the model's verdict disagrees with the simulator, the simulator wins. The line it cites is
-  checked against the actual file.
-- A temporary gateway error gets exactly one retry, never a loop.
-- The course key is blanked out of any error message.
-
-Exit codes: `0` pass, `1` the design failed, `2` bad usage or input, `3` the model call failed (you
-still get the simulator result).
-
-### Testing the harness itself
+## Tests
 
 ```bash
-# 58 edge-case checks using a fake model: no real model calls, about 20 s
-./test-edge.sh
+# 51 checks with a fake model: no real model calls, about 40 s
+./test-synth.sh
 ```
 
-This tests LogicPilot, not a design. Run it after any change to `logicpilot.sh` to make sure
-nothing broke. The tricky inputs it uses (hanging, runaway, undriven, free-form, crashing and
-malformed testbenches, plus `fake-agent.sh`) are in `logicpilot-tests/edge/`.
+They cover the approved recipes, the allowlist (shell commands, file writes, includes, mapper
+placement, length, option ranges), equivalence checking (a netlist with one flipped gate must fail
+both checkers), bad inputs, budget accounting, resume, frozen-input changes, duplicate, hostile,
+markdown, garbage, failing and slow model replies, key redaction, and that `design/`, `lib/` and
+`recipes/` are never modified.
 
-To grade the model on the unseen bugs (3 model calls; each round needs a new name):
+## The Cordis harness
 
-```bash
-./run-round.sh round7-new new
-```
+`cordis-harness/target.md` is the skill this project needs: read the results table, propose one
+new recipe from the allowed commands, and reply as `RECIPE / REASON`. The installed harness was
+built for the earlier simulate-and-explain version of this project (its history is in
+`cordis-harness/history/`). An evolution request for the recipe job was built correctly by the
+Cordis server (`history/v0.0.7-recipe-not-installed.md`), but it reused the version number of an
+earlier rolled-back v0.0.7, and the local installer activated that stale folder instead of the new
+bundle (proposal `20261205224339-0cb013f1`). The harness was rolled back to v0.0.6. Because the
+experiment prompt spells out the `RECIPE / REASON` format, v0.0.6 followed it anyway; replies
+without a `RECIPE:` line would simply use up their slot.
 
 ## Results
 
-| Round | Set | Script version | Faulty line found | Notes |
+Approved recipes on `alu8` (measured, both equivalence checks passed):
+
+| Recipe | Cells | Area | Delay | On the Pareto front |
 |---|---|---|---|---|
-| 1 | original bugs | first version | 3 of 3 | correct diagnoses |
-| 2 | unseen bugs | first version | 3 of 3 | adder explanation got the +16/-16 pattern backwards |
-| 3 | original bugs (repeat) | first version | 3 of 3 | same answers as round 1 |
-| 4 | unseen bugs | computed facts + mixed sample + line numbers | 3 of 3 (auto-graded) | adder pattern explained correctly both ways |
-| 5 | unseen bugs | hardened script (kinds, checks, cache) | 3 of 3 (auto-graded) | verdict and cited line verified for all 3; 3 model calls |
-| 6 | unseen bugs | harness v0.0.6 (explain-only skill) | 3 of 3 (auto-graded) | same answers with the evolved skill; adder note misread "differing bits: 4" as a count, so the label now says bit positions |
+| area | 275 | 462.5 | 29.4 | yes |
+| balanced | 304 | 519.0 | 22.6 | yes |
+| delay | 314 | 529.0 | 19.6 | yes |
 
-## Harness versions
+The three approved recipes already form a clean trade-off: going from the area recipe to the delay
+recipe costs 39 more cells (+14%) for a third less delay.
 
-Every version Cordis produced is kept in `cordis-harness/history/`, so the changes can be compared
-with `diff cordis-harness/history/v0.0.4.md cordis-harness/history/v0.0.5.md`.
+### Experiment exp1 (real model, budget 6)
 
-| Version | File | What changed |
-|---|---|---|
-| v0.0.1 | `history/v0.0.1.md` | first harness: checksum the inputs, compile with iverilog, run vvp, report PASS or FAIL (6 steps) |
-| v0.0.2 | `history/v0.0.2.md` | checks both files exist first; stops with FAIL if compilation fails (8 steps) |
-| v0.0.3 | `history/v0.0.3.md` | temp directory, sha256, one model call for a failing-test list and a plain-English explanation; never invent output |
-| v0.0.4 | `history/v0.0.4.md` | runs iverilog and vvp "via execFile, with no shell"; still assumes the model can run tools, which it can't |
-| v0.0.5 | `history/v0.0.5.md` | turned explain-only: never run tools, judge only the supplied output, reply as VERDICT / LINE / FIX / EXPLANATION |
-| v0.0.6 | `history/v0.0.6.md` (installed, = `SKILL.md`) | never contradict a given verdict, decide only when none is given, LINE 0 when the module isn't at fault |
-| v0.0.7 | `history/v0.0.7.md` (rolled back) | automatic proposal from a round 6 run: trust computed facts, match the shared delta and differing bit to one line; its example ("a carry-out tap reading the wrong carry index") describes the adder test bug, so it was rolled back to keep the tests blind |
-| target | `target.md` | hand-written goal that the v0.0.5 and v0.0.6 requests aimed for |
+The first real run used harness v0.0.6 with 3 model calls. All three proposals had a valid
+`RECIPE:` line, passed the allowlist and both equivalence checks, and all three landed on the
+Pareto front (full report: `results/exp1/report.md`):
 
-v0.0.1 came from the first prompt, which defines the harness; v0.0.2 to v0.0.4 came from evolution
-proposals during testing; v0.0.5 and v0.0.6 came from two short, targeted evolution requests; v0.0.7
-came from the automatic proposal of a round 6 run (the other two round 6 proposals failed).
+| # | Source | Recipe | Cells | Area | Delay | Pareto |
+|---|---|---|---|---|---|---|
+| 1 | approved:area | `dch; map -a` | 275 | 462.5 | 29.4 | no (beaten by #4) |
+| 2 | approved:balanced | `balance; rewrite; refactor; balance; rewrite -z; refactor -z; balance; map` | 304 | 519.0 | 22.6 | yes |
+| 3 | approved:delay | `dch; if -g; strash; dch; map` | 314 | 529.0 | 19.6 | yes |
+| 4 | model | `dch; if -g; strash; dch; dc2; map -a` | 270 | 456.0 | 28.6 | yes |
+| 5 | model | `dch; if -g; strash; dch; dc2; balance; map -a` | 280 | 465.0 | 26.0 | yes |
+| 6 | model | `dch; if -g; strash; dch; dc2; refactor -z; balance; map -a` | 288 | 469.0 | 25.8 | yes |
 
-## Benchmark
+- Recipe #4 beat the approved area recipe on both objectives (270 vs 275 cells, 28.6 vs 29.4
+  delay), so the front now has five points instead of three.
+- The model built on what the table showed: it combined the delay recipe's `dch; if -g` start
+  with area-oriented `dc2` and `map -a`, then tried small variations.
+- Its stated reasons weren't always right: #5 and #6 were meant to "trim cells" but actually
+  added cells while lowering delay. The measured numbers, not the reasons, decide the front.
 
-Measured on WSL (Linux on Windows) with the repo on the `D:` drive, median of 5 runs, using
-local and cached runs only (no real model calls).
+## Background
 
-### Speed
-
-| Design | Plain iverilog + vvp | LogicPilot, no model (PASS or dry run) | LogicPilot, cached answer | Real model call |
-|---|---|---|---|---|
-| adder4 (correct) | 15 ms | 125 ms | not needed | not needed |
-| adder4_bug2 | 16 ms | 168 ms | 180 ms | ~2-3 s* |
-| mux2_bug2 | 13 ms | 196 ms | 224 ms | ~3 s* |
-| counter4_bug2 | 13 ms | 194 ms | 186 ms | ~2 s* |
-
-\*Estimated from the times round 6 saved each report, not a measured timer.
-
-- The designs themselves simulate almost instantly (about 10 ms to compile, 7 ms to run).
-- LogicPilot adds about 0.1-0.2 s for input checks, the temp folder and building the prompt; part
-  of that is WSL being slow to read files on a Windows drive.
-- The model call is the only slow step, and it only happens on a FAIL. A passing design never
-  pays for it, and a repeated run comes back from the cache in about 0.2 s.
-
-### Output size
-
-| Design | Plain simulator output | Prompt sent to the model | LogicPilot report |
-|---|---|---|---|
-| adder4_bug2 | 513 lines (128 failures) | 3,670 chars (20 sampled failures) | 38 lines |
-| mux2_bug2 | 11 lines (3 failures) | 1,299 chars | 21 lines |
-| counter4_bug2 | 22 lines (1 failure) | 1,174 chars | 19 lines |
-
-Every prompt stays well under the 8,000-character limit.
-
-### Accuracy and reliability
-
-| Rounds | Version | Faulty line found |
-|---|---|---|
-| 1-3 | first script, original and unseen bugs | 9 of 9 |
-| 4 | computed facts + line numbers | 3 of 3 |
-| 5 | hardened script | 3 of 3 |
-| 6 | evolved harness v0.0.6 | 3 of 3 |
-| **Total** | | **18 of 18** (18 real calls) |
-
-The edge-case suite passes 58 of 58, including 6 runs in parallel, with zero real calls.
-
-The test set is small (six bugs in three small designs), so 18 of 18 is a good sign rather than
-proof that it works on larger designs. To time a real call yourself (1 DeepSeek call):
-
-```bash
-time LOGICPILOT_NO_CACHE=1 ./logicpilot.sh logicpilot-tests/mux2_bug2.v logicpilot-tests/tb_mux2.v
-```
-
-## What the project found
-
-- **Cordis evolution only changes instructions.** Every evolution (v0.0.1 to v0.0.6) only
-  touched `skills/main/SKILL.md` and the version in `apm.yml`. Even a proposal that explicitly asked to change
-  `bin/cordis-agent.mjs` came back with `changed_files: ['skills/main/SKILL.md']` and
-  called the result an "instruction-only harness".
-- **On its own, the harness made things up.** The runner makes a single chat call and can't run
-  tools, so the first version invented simulator output that looked completely real. That's why
-  `logicpilot.sh` runs the tools itself and only sends real output.
-- **Giving the model the numbers fixed its math.** Once the script started computing the exact
-  differences, the model stopped getting the adder pattern backwards.
-- **Short, specific evolution requests work.** Two one-sentence requests turned the skill from
-  "run iverilog and vvp" (v0.0.4) into an explain-only judge (v0.0.6) that never contradicts the
-  script's verdict and uses LINE 0 when the module isn't at fault. Each request also runs as a
-  normal task, and without real data the model invented an adder failure.
-- **Automatic proposals can learn the test answers.** v0.0.7 came from a round 6 run's automatic
-  proposal, which carried the adder test prompt, and its new rule used the adder bug as its
-  example. `cordis-agent` has no switch to turn these proposals off, so the harness was rolled
-  back to v0.0.6 to keep later rounds a blind test.
-- **Every run also costs a GLM job.** Each `cordis-agent` run quietly submits an evolution
-  proposal. The ones with long prompts failed with "GLM did not return a bootstrap JSON object";
-  short ones went through.
+The first version of LogicPilot simulated a module with a testbench and asked the harness to
+explain failing tests. That work, its test rounds and its findings about Cordis (evolution only
+changes `SKILL.md`, long proposals fail, automatic proposals can learn test answers) are on the
+`main` branch.

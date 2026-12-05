@@ -1,0 +1,2 @@
+RECIPE: dch; if -g; strash; dch; dc2; map -a
+REASON: Keeps the low-delay dch/if -g/dch structure of the 19.60-delay point but adds dc2 before mapping to cut cells, potentially yielding a new Pareto point with fewer cells at comparable delay.

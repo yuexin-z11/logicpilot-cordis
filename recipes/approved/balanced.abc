@@ -1,0 +1,2 @@
+# balanced: classic rewrite/refactor/balance script, then standard mapping
+balance; rewrite; refactor; balance; rewrite -z; refactor -z; balance; map

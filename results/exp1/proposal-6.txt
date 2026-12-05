@@ -1,0 +1,2 @@
+RECIPE: dch; if -g; strash; dch; dc2; refactor -z; balance; map -a
+REASON: Extends the best cell-count recipe (270 cells) with a refactor -z pass to trim logic further while keeping delay near the feasible limit.

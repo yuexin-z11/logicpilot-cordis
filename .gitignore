@@ -13,3 +13,6 @@ sim
 .DS_Store
 Thumbs.db
 desktop.ini
+# yosys/abc scratch output
+*.blif.tmp
+abc.history
