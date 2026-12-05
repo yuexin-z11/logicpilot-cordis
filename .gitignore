@@ -7,3 +7,9 @@
 *.out
 *.vcd
 sim
+# editor and OS clutter
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

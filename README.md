@@ -160,15 +160,15 @@ Run it on the correct `mux2.v` and you get `result: PASS` and
 - `logicpilot-tests/` holds three small designs. Each has a correct version, two broken versions
   and a self-checking testbench. `answers.txt` is the grading key and is never shown to the model.
 - `results/` has the saved reports from every test round.
-- `cordis-harness/` holds the Cordis harness instructions. `SKILL-v0.0.1.md` to
-  `SKILL-v0.0.6.md` are the versions Cordis evolution produced, and `SKILL.md` is the installed
-  one (v0.0.6). Up to v0.0.4 the skill described running the tools, which the runner can't do;
-  v0.0.5 and v0.0.6 came from two short evolution requests and describe the real job: judge only
-  the supplied simulator output, never contradict the script's verdict, use LINE 0 when the
-  module is not at fault, and reply as `VERDICT / LINE / FIX / EXPLANATION`. `SKILL-target.md`
-  is the hand-written target those requests aimed for. `apm.yml` is the installed manifest. The
-  live, signed harness is under `~/.local/share/cogentive/cordis/`; the Cordis runtime code
-  (`bin/`, `lib/`) belongs to Cogentive and isn't copied here.
+- `cordis-harness/` holds the Cordis harness instructions. `SKILL.md` and `apm.yml` match the
+  installed harness (v0.0.6). `history/v0.0.1.md` to `history/v0.0.6.md` are every version Cordis
+  evolution produced: up to v0.0.4 the skill described running the tools, which the runner can't
+  do; v0.0.5 and v0.0.6 came from two short evolution requests and describe the real job (judge
+  only the supplied simulator output, never contradict the script's verdict, use LINE 0 when the
+  module is not at fault, reply as `VERDICT / LINE / FIX / EXPLANATION`). `target.md` is the
+  hand-written target those requests aimed for. The live, signed harness is under
+  `~/.local/share/cogentive/cordis/`; the Cordis runtime code (`bin/`, `lib/`) belongs to
+  Cogentive and isn't copied here.
 
 The planted bugs:
 
@@ -199,8 +199,8 @@ It answers in four parts: `VERDICT / LINE / FIX / EXPLANATION`.
 
 ## Handling the weird cases
 
-LogicPilot is meant to hold up when things go wrong, not just on the happy path. Wherever the simulator
-output is clear, the script decides the result itself and doesn't trust the model:
+LogicPilot is meant to hold up when things go wrong, not just on the happy path. Wherever the
+simulator output is clear, the script decides the result itself and doesn't trust the model:
 
 | Kind | What happened |
 |---|---|
@@ -239,10 +239,10 @@ This tests LogicPilot, not a design. Run it after any change to `logicpilot.sh` 
 nothing broke. The tricky inputs it uses (hanging, runaway, undriven, free-form, crashing and
 malformed testbenches, plus `fake-agent.sh`) are in `logicpilot-tests/edge/`.
 
-To grade the model on the unseen bugs (3 model calls):
+To grade the model on the unseen bugs (3 model calls; each round needs a new name):
 
 ```bash
-./run-round.sh round5-new new
+./run-round.sh round7-new new
 ```
 
 ## Results
@@ -258,8 +258,8 @@ To grade the model on the unseen bugs (3 model calls):
 
 ## What the project found
 
-- **Cordis evolution only changes instructions.** All four evolutions (v0.0.1 to v0.0.4) only
-  touched `skills/main/SKILL.md`. Even a proposal that explicitly asked to change
+- **Cordis evolution only changes instructions.** Every evolution (v0.0.1 to v0.0.6) only
+  touched `skills/main/SKILL.md` and the version in `apm.yml`. Even a proposal that explicitly asked to change
   `bin/cordis-agent.mjs` came back with `changed_files: ['skills/main/SKILL.md']` and
   called the result an "instruction-only harness".
 - **On its own, the harness made things up.** The runner makes a single chat call and can't run
