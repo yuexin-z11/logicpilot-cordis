@@ -28,6 +28,44 @@ dry_run=${LOGICPILOT_DRY_RUN:-0}
 no_cache=${LOGICPILOT_NO_CACHE:-0}
 cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/logicpilot
 
+# portability: GNU coreutils on Linux, BSD tools on macOS
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256() { sha256sum "$@"; }
+else
+  sha256() { shasum -a 256 "$@"; }
+fi
+if command -v timeout >/dev/null 2>&1; then
+  timeout_cmd=timeout
+elif command -v gtimeout >/dev/null 2>&1; then
+  timeout_cmd=gtimeout
+else
+  timeout_cmd=""
+fi
+
+# runs a command with a time limit (`$1` seconds); exit 124 on timeout, like GNU timeout
+run_limited() {
+  local secs=$1 rc
+  shift
+  if [[ -n $timeout_cmd ]]; then
+    "$timeout_cmd" -k 2 "$secs" "$@"
+    return
+  fi
+  # macOS without coreutils: perl alarm kills the command with SIGALRM (exit 142)
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$secs" "$@"
+  rc=$?
+  (( rc == 142 )) && rc=124
+  return "$rc"
+}
+
+# absolute path of a file (realpath is missing on older macOS)
+abs_path() {
+  if command -v realpath >/dev/null 2>&1; then
+    realpath "$1"
+  else
+    (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd -P)" "$(basename "$1")")
+  fi
+}
+
 # prints an input error plus the machine-readable line, then exits 2
 die() {
   echo "error: $*" >&2
@@ -114,16 +152,20 @@ fi
 module=$1
 tb=$2
 
-for t in iverilog vvp timeout sha256sum; do
+for t in iverilog vvp; do
   command -v "$t" >/dev/null 2>&1 || die "$t is not installed"
 done
+command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 \
+  || die "sha256sum or shasum is not installed"
+[[ -n $timeout_cmd ]] || command -v perl >/dev/null 2>&1 \
+  || die "timeout (or gtimeout, or perl) is not installed"
 [[ $sim_timeout =~ ^[0-9]+$ && $sim_timeout -gt 0 ]] || die "LOGICPILOT_SIM_TIMEOUT must be a positive integer"
 [[ $agent_timeout =~ ^[0-9]+$ && $agent_timeout -gt 0 ]] || die "LOGICPILOT_AGENT_TIMEOUT must be a positive integer"
 
 check_input "$module"
 check_input "$tb"
-module_abs=$(realpath "$module")
-tb_abs=$(realpath "$tb")
+module_abs=$(abs_path "$module")
+tb_abs=$(abs_path "$tb")
 [[ $module_abs != "$tb_abs" ]] || die "module and testbench are the same file"
 
 notes=()
@@ -139,10 +181,10 @@ dirs=("$(dirname "$module_abs")")
 
 # hashes of both inputs plus a listing of their folders
 snapshot() {
-  sha256sum "$module_abs" "$tb_abs"
+  sha256 "$module_abs" "$tb_abs"
   local d
   for d in "${dirs[@]}"; do
-    ls -lA --time-style=+%s "$d"
+    LC_ALL=C ls -lAn "$d"
   done
 }
 
@@ -156,7 +198,7 @@ before=$(snapshot)
 # copy memory-init files so relative $readmemh/$readmemb paths still resolve
 for d in "${dirs[@]}"; do
   find "$d" -maxdepth 1 -type f \( -name '*.hex' -o -name '*.mem' -o -name '*.dat' \) \
-    -exec cp -t "$work" {} + 2>/dev/null
+    -exec cp {} "$work" \; 2>/dev/null
 done
 
 gen=()
@@ -164,7 +206,7 @@ if [[ $module_abs == *.sv || $tb_abs == *.sv ]]; then gen=(-g2012); fi
 inc=()
 for d in "${dirs[@]}"; do inc+=(-I "$d"); done
 
-( cd "$work" && timeout "$COMPILE_TIMEOUT" iverilog ${gen[@]+"${gen[@]}"} "${inc[@]}" \
+( cd "$work" && run_limited "$COMPILE_TIMEOUT" iverilog ${gen[@]+"${gen[@]}"} "${inc[@]}" \
     -o sim "$module_abs" "$tb_abs" ) >"$work/compile.log" 2>&1
 compile_rc=$?
 
@@ -172,7 +214,7 @@ sim_rc=0
 : >"$work/sim.raw"
 if (( compile_rc == 0 )); then
   # -n: $stop acts like $finish; head caps runaway output; the subshell returns vvp's status
-  ( cd "$work" && { timeout -k 2 "$sim_timeout" vvp -n sim 2>&1 | head -c "$MAX_LOG_BYTES"; \
+  ( cd "$work" && { run_limited "$sim_timeout" vvp -n sim 2>&1 | head -c "$MAX_LOG_BYTES"; \
       exit "${PIPESTATUS[0]}"; } ) >"$work/sim.raw"
   sim_rc=$?
 fi
@@ -228,7 +270,7 @@ fi
 echo "=== LogicPilot: $module + $tb ==="
 for n in ${notes[@]+"${notes[@]}"}; do echo "note: $n"; done
 echo "inputs: $integrity"
-sha256sum "$module_abs" "$tb_abs" | sed 's/^/  /'
+sha256 "$module_abs" "$tb_abs" | sed 's/^/  /'
 [[ -n $summary ]] && echo "simulator: $summary"
 
 case $kind in
@@ -348,10 +390,9 @@ if [[ $dry_run == 1 ]]; then
   exit 1
 fi
 
-# cache key covers model, installed harness version and prompt, so an evolved harness is re-asked
-harness_ver=$(cat "${XDG_DATA_HOME:-$HOME/.local/share}"/cogentive/cordis/evolved/harnesses/*/current.json 2>/dev/null \
-  | grep -oE '"version": *"[^"]*"' | head -n1)
-key=$(printf '%s\n%s\n%s' "${CORDIS_BASE_MODEL:-default}" "${harness_ver:-none}" "$prompt" | sha256sum | cut -c1-32)
+# ask Cordis (works on Linux and macOS, follows rollbacks) instead of guessing its data folder
+harness_ver=$(cordis-evolution status-json 2>/dev/null | grep -oE '"harness_version": *"[^"]*"')
+key=$(printf '%s\n%s\n%s' "${CORDIS_BASE_MODEL:-default}" "${harness_ver:-none}" "$prompt" | sha256 | cut -c1-32)
 if [[ $no_cache != 1 && -s $cache_dir/$key.txt ]]; then
   reply=$(cat "$cache_dir/$key.txt")
   model=cached
@@ -363,7 +404,7 @@ else
   fi
   # one retry, only for transient gateway or network errors
   for attempt in 1 2; do
-    raw=$(timeout -k 5 "$agent_timeout" "$agent" "$prompt" 2>"$work/agent.err")
+    raw=$(run_limited "$agent_timeout" "$agent" "$prompt" 2>"$work/agent.err")
     agent_rc=$?
     # cordis-agent prints the reply, then a proposal JSON line and a status line
     reply=$(printf '%s\n' "$raw" | sed '/^{"ok":/,$d' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')

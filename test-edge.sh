@@ -45,7 +45,9 @@ check() {
 calls() { if [[ -f $scratch/count ]]; then wc -l <"$scratch/count"; else echo 0; fi; }
 
 # snapshot of every file under logicpilot-tests, to prove the suite writes nothing there
-tree_state() { (cd "$T" && find . -type f -print0 | sort -z | xargs -0 sha256sum; ls -laR --time-style=+%s .) }
+# sha256sum on Linux, shasum on macOS (xargs needs a real command, not a function)
+if command -v sha256sum >/dev/null 2>&1; then sha_cmd=(sha256sum); else sha_cmd=(shasum -a 256); fi
+tree_state() { (cd "$T" && find . -type f -print0 | sort -z | xargs -0 "${sha_cmd[@]}" && find . -print | LC_ALL=C sort) }
 before=$(tree_state)
 
 echo "input errors"

@@ -31,8 +31,11 @@ if [[ -e $out ]]; then
 fi
 mkdir -p "$out"
 
+# sha256sum on Linux, shasum on macOS
+if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum "$@"; }; else sha256() { shasum -a 256 "$@"; }; fi
+
 # checksums of every input before the round
-before=$(cd "$tests" && sha256sum ./*.v)
+before=$(cd "$tests" && sha256 ./*.v)
 
 for c in $cases; do
   module=${c%%:*}
@@ -48,9 +51,9 @@ for c in $cases; do
   echo
 done
 
-after=$(cd "$tests" && sha256sum ./*.v)
+after=$(cd "$tests" && sha256 ./*.v)
 {
-  echo "round: $round  set: $set_name  date: $(date -Iseconds)"
+  echo "round: $round  set: $set_name  date: $(date +%Y-%m-%dT%H:%M:%S%z)"
   if [[ $before == "$after" ]]; then
     echo "all inputs unchanged"
   else

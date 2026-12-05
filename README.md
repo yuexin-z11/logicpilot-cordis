@@ -61,6 +61,11 @@ And here's how that compares to doing it by hand:
 You'll need Icarus Verilog, the Cordis package, and the course environment variables exported in
 your terminal. The API key is never stored in this repo; it only lives in your shell.
 
+It runs on Linux (including WSL) and should run on macOS (checked by hiding the Linux-only tools,
+not yet on a real Mac). On a Mac, install Icarus Verilog with
+`brew install icarus-verilog`; `brew install coreutils` is optional (without it, the scripts use
+`shasum` and `perl` for checksums and time limits, which macOS already has).
+
 ```bash
 ./logicpilot.sh logicpilot-tests/adder4_bug.v logicpilot-tests/tb_adder4.v
 
@@ -161,7 +166,7 @@ Run it on the correct `mux2.v` and you get `result: PASS` and
   and a self-checking testbench. `answers.txt` is the grading key and is never shown to the model.
 - `results/` has the saved reports from every test round.
 - `cordis-harness/` holds the Cordis harness instructions. `SKILL.md` and `apm.yml` match the
-  installed harness (v0.0.6). `history/v0.0.1.md` to `history/v0.0.6.md` are every version Cordis
+  installed harness (v0.0.6). `history/v0.0.1.md` to `history/v0.0.7.md` are every version Cordis
   evolution produced: up to v0.0.4 the skill described running the tools, which the runner can't
   do; v0.0.5 and v0.0.6 came from two short evolution requests and describe the real job (judge
   only the supplied simulator output, never contradict the script's verdict, use LINE 0 when the
@@ -256,6 +261,26 @@ To grade the model on the unseen bugs (3 model calls; each round needs a new nam
 | 5 | unseen bugs | hardened script (kinds, checks, cache) | 3 of 3 (auto-graded) | verdict and cited line verified for all 3; 3 model calls |
 | 6 | unseen bugs | harness v0.0.6 (explain-only skill) | 3 of 3 (auto-graded) | same answers with the evolved skill; adder note misread "differing bits: 4" as a count, so the label now says bit positions |
 
+## Harness versions
+
+Every version Cordis produced is kept in `cordis-harness/history/`, so the changes can be compared
+with `diff cordis-harness/history/v0.0.4.md cordis-harness/history/v0.0.5.md`.
+
+| Version | File | What changed |
+|---|---|---|
+| v0.0.1 | `history/v0.0.1.md` | first harness: checksum the inputs, compile with iverilog, run vvp, report PASS or FAIL (6 steps) |
+| v0.0.2 | `history/v0.0.2.md` | checks both files exist first; stops with FAIL if compilation fails (8 steps) |
+| v0.0.3 | `history/v0.0.3.md` | temp directory, sha256, one model call for a failing-test list and a plain-English explanation; never invent output |
+| v0.0.4 | `history/v0.0.4.md` | runs iverilog and vvp "via execFile, with no shell"; still assumes the model can run tools, which it can't |
+| v0.0.5 | `history/v0.0.5.md` | turned explain-only: never run tools, judge only the supplied output, reply as VERDICT / LINE / FIX / EXPLANATION |
+| v0.0.6 | `history/v0.0.6.md` (installed, = `SKILL.md`) | never contradict a given verdict, decide only when none is given, LINE 0 when the module isn't at fault |
+| v0.0.7 | `history/v0.0.7.md` (rolled back) | automatic proposal from a round 6 run: trust computed facts, match the shared delta and differing bit to one line; its example ("a carry-out tap reading the wrong carry index") describes the adder test bug, so it was rolled back to keep the tests blind |
+| target | `target.md` | hand-written goal that the v0.0.5 and v0.0.6 requests aimed for |
+
+v0.0.1 came from the first prompt, which defines the harness; v0.0.2 to v0.0.4 came from evolution
+proposals during testing; v0.0.5 and v0.0.6 came from two short, targeted evolution requests; v0.0.7
+came from the automatic proposal of a round 6 run (the other two round 6 proposals failed).
+
 ## Benchmark
 
 Measured on WSL (Linux on Windows) with the repo on the `D:` drive, median of 5 runs, using
@@ -322,6 +347,10 @@ time LOGICPILOT_NO_CACHE=1 ./logicpilot.sh logicpilot-tests/mux2_bug2.v logicpil
   "run iverilog and vvp" (v0.0.4) into an explain-only judge (v0.0.6) that never contradicts the
   script's verdict and uses LINE 0 when the module isn't at fault. Each request also runs as a
   normal task, and without real data the model invented an adder failure.
+- **Automatic proposals can learn the test answers.** v0.0.7 came from a round 6 run's automatic
+  proposal, which carried the adder test prompt, and its new rule used the adder bug as its
+  example. `cordis-agent` has no switch to turn these proposals off, so the harness was rolled
+  back to v0.0.6 to keep later rounds a blind test.
 - **Every run also costs a GLM job.** Each `cordis-agent` run quietly submits an evolution
   proposal. The ones with long prompts failed with "GLM did not return a bootstrap JSON object";
   short ones went through.
