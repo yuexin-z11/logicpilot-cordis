@@ -1,0 +1,281 @@
+# Benchmark "alu8" written by ABC on Sat Dec  5 18:00:10 2026
+.model alu8
+.inputs a[0] a[1] a[2] a[3] a[4] a[5] a[6] a[7] b[0] b[1] b[2] b[3] b[4] \
+ b[5] b[6] b[7] op[0] op[1] op[2]
+.outputs y[0] y[1] y[2] y[3] y[4] y[5] y[6] y[7] zero
+.gate INV   A=op[0] Y=new_n29
+.gate NOR2  A=op[1] B=new_n29 Y=new_n30
+.gate INV   A=op[2] Y=new_n31
+.gate INV   A=b[7] Y=new_n32
+.gate NOR2  A=new_n32 B=a[7] Y=new_n33
+.gate NOR2  A=new_n33 B=new_n31 Y=new_n34
+.gate NAND2 A=new_n34 B=new_n30 Y=new_n35
+.gate XNOR2 A=b[7] B=a[7] Y=new_n36
+.gate INV   A=b[6] Y=new_n37
+.gate NAND2 A=new_n37 B=a[6] Y=new_n38
+.gate XNOR2 A=b[6] B=a[6] Y=new_n39
+.gate NAND2 A=new_n39 B=new_n36 Y=new_n40
+.gate INV   A=a[1] Y=new_n41
+.gate INV   A=b[0] Y=new_n42
+.gate NOR2  A=new_n42 B=a[0] Y=new_n43
+.gate AOI21 A=b[1] B=new_n41 C=new_n43 Y=new_n44
+.gate INV   A=b[2] Y=new_n45
+.gate NAND2 A=new_n45 B=a[2] Y=new_n46
+.gate OAI21 A=b[1] B=new_n41 C=new_n46 Y=new_n47
+.gate NOR2  A=new_n47 B=new_n44 Y=new_n48
+.gate NAND2 A=b[3] B=a[3] Y=new_n49
+.gate OR2   A=b[3] B=a[3] Y=new_n50
+.gate NAND2 A=new_n50 B=new_n49 Y=new_n51
+.gate OAI21 A=new_n45 B=a[2] C=new_n51 Y=new_n52
+.gate INV   A=b[4] Y=new_n53
+.gate INV   A=a[3] Y=new_n54
+.gate NOR2  A=b[3] B=new_n54 Y=new_n55
+.gate AOI21 A=new_n53 B=a[4] C=new_n55 Y=new_n56
+.gate OAI21 A=new_n52 B=new_n48 C=new_n56 Y=new_n57
+.gate INV   A=a[5] Y=new_n58
+.gate NOR2  A=b[5] B=new_n58 Y=new_n59
+.gate INV   A=a[4] Y=new_n60
+.gate INV   A=b[5] Y=new_n61
+.gate NOR2  A=new_n61 B=new_n58 Y=new_n62
+.gate NOR2  A=b[5] B=a[5] Y=new_n63
+.gate NOR2  A=new_n63 B=new_n62 Y=new_n64
+.gate AOI21 A=b[4] B=new_n60 C=new_n64 Y=new_n65
+.gate AOI21 A=new_n65 B=new_n57 C=new_n59 Y=new_n66
+.gate OAI21 A=new_n66 B=new_n40 C=new_n38 Y=new_n67
+.gate AOI21 A=new_n67 B=new_n36 C=new_n35 Y=new_n68
+.gate NOR2  A=b[0] B=a[0] Y=new_n69
+.gate NAND2 A=b[0] B=a[0] Y=new_n70
+.gate INV   A=op[1] Y=new_n71
+.gate NOR2  A=new_n71 B=new_n29 Y=new_n72
+.gate INV   A=new_n72 Y=new_n73
+.gate NOR2  A=new_n73 B=op[2] Y=new_n74
+.gate NOR2  A=op[1] B=op[0] Y=new_n75
+.gate INV   A=new_n75 Y=new_n76
+.gate NAND2 A=new_n30 B=new_n31 Y=new_n77
+.gate NAND2 A=new_n77 B=new_n76 Y=new_n78
+.gate AOI21 A=new_n78 B=new_n70 C=new_n74 Y=new_n79
+.gate NOR2  A=b[1] B=b[0] Y=new_n80
+.gate NAND2 A=new_n80 B=a[0] Y=new_n81
+.gate NOR2  A=new_n71 B=op[0] Y=new_n82
+.gate INV   A=new_n82 Y=new_n83
+.gate NOR2  A=new_n83 B=new_n31 Y=new_n84
+.gate INV   A=new_n84 Y=new_n85
+.gate NOR2  A=new_n85 B=b[2] Y=new_n86
+.gate INV   A=new_n86 Y=new_n87
+.gate NOR2  A=new_n87 B=new_n81 Y=new_n88
+.gate NOR2  A=new_n83 B=op[2] Y=new_n89
+.gate INV   A=new_n89 Y=new_n90
+.gate NOR2  A=new_n90 B=new_n70 Y=new_n91
+.gate NOR2  A=new_n91 B=new_n88 Y=new_n92
+.gate OAI21 A=new_n79 B=new_n69 C=new_n92 Y=new_n93
+.gate NOR2  A=new_n93 B=new_n68 Y=new_n94
+.gate NOR2  A=new_n73 B=new_n31 Y=new_n95
+.gate INV   A=new_n95 Y=new_n96
+.gate INV   A=b[1] Y=new_n97
+.gate INV   A=a[0] Y=new_n98
+.gate NOR2  A=b[0] B=new_n98 Y=new_n99
+.gate NOR2  A=new_n42 B=new_n41 Y=new_n100
+.gate NOR2  A=new_n100 B=new_n99 Y=new_n101
+.gate NAND2 A=new_n101 B=new_n97 Y=new_n102
+.gate INV   A=a[2] Y=new_n103
+.gate NOR2  A=new_n42 B=new_n54 Y=new_n104
+.gate INV   A=new_n104 Y=new_n105
+.gate OAI21 A=b[0] B=new_n103 C=new_n105 Y=new_n106
+.gate OAI21 A=new_n106 B=new_n97 C=new_n102 Y=new_n107
+.gate MUX2  S=new_n42 B=new_n60 A=new_n58 Y=new_n108
+.gate NAND2 A=new_n108 B=new_n97 Y=new_n109
+.gate NAND2 A=new_n42 B=a[6] Y=new_n110
+.gate NAND2 A=b[0] B=a[7] Y=new_n111
+.gate NAND2 A=new_n111 B=new_n110 Y=new_n112
+.gate OAI21 A=new_n112 B=new_n97 C=new_n109 Y=new_n113
+.gate MUX2  S=new_n45 B=new_n107 A=new_n113 Y=new_n114
+.gate OAI21 A=new_n114 B=new_n96 C=new_n94 Y=y[0]
+.gate NAND2 A=new_n77 B=b[0] Y=new_n116
+.gate XOR2  A=new_n116 B=b[1] Y=new_n117
+.gate XOR2  A=new_n117 B=a[1] Y=new_n118
+.gate INV   A=new_n118 Y=new_n119
+.gate NOR2  A=new_n119 B=new_n43 Y=new_n120
+.gate INV   A=new_n120 Y=new_n121
+.gate NAND2 A=new_n78 B=new_n31 Y=new_n122
+.gate AOI21 A=new_n119 B=new_n43 C=new_n122 Y=new_n123
+.gate NOR2  A=new_n97 B=new_n41 Y=new_n124
+.gate INV   A=new_n74 Y=new_n125
+.gate NOR2  A=new_n76 B=new_n31 Y=new_n126
+.gate INV   A=new_n126 Y=new_n127
+.gate OAI21 A=new_n127 B=new_n124 C=new_n125 Y=new_n128
+.gate OAI21 A=b[1] B=a[1] C=new_n128 Y=new_n129
+.gate NAND2 A=new_n42 B=a[1] Y=new_n130
+.gate NAND2 A=new_n130 B=new_n70 Y=new_n131
+.gate NAND2 A=new_n131 B=new_n97 Y=new_n132
+.gate NOR2  A=new_n132 B=new_n87 Y=new_n133
+.gate AOI21 A=new_n89 B=new_n124 C=new_n133 Y=new_n134
+.gate NAND2 A=new_n134 B=new_n129 Y=new_n135
+.gate AOI21 A=new_n123 B=new_n121 C=new_n135 Y=new_n136
+.gate NOR2  A=new_n42 B=new_n103 Y=new_n137
+.gate NAND2 A=new_n130 B=new_n97 Y=new_n138
+.gate NOR2  A=new_n42 B=new_n60 Y=new_n139
+.gate AOI21 A=new_n42 B=a[3] C=new_n139 Y=new_n140
+.gate AOI21 A=new_n140 B=b[1] C=b[2] Y=new_n141
+.gate OAI21 A=new_n138 B=new_n137 C=new_n141 Y=new_n142
+.gate INV   A=a[6] Y=new_n143
+.gate NOR2  A=new_n42 B=new_n143 Y=new_n144
+.gate AOI21 A=new_n42 B=a[5] C=new_n144 Y=new_n145
+.gate INV   A=new_n145 Y=new_n146
+.gate NAND2 A=new_n42 B=a[7] Y=new_n147
+.gate NOR2  A=new_n147 B=new_n97 Y=new_n148
+.gate AOI21 A=new_n146 B=new_n97 C=new_n148 Y=new_n149
+.gate OAI21 A=new_n149 B=new_n45 C=new_n142 Y=new_n150
+.gate NAND2 A=new_n150 B=new_n95 Y=new_n151
+.gate NAND2 A=new_n151 B=new_n136 Y=y[1]
+.gate NOR2  A=new_n45 B=new_n103 Y=new_n153
+.gate NAND2 A=new_n117 B=a[1] Y=new_n154
+.gate NAND2 A=new_n121 B=new_n154 Y=new_n155
+.gate INV   A=new_n80 Y=new_n156
+.gate NAND2 A=new_n156 B=new_n77 Y=new_n157
+.gate XOR2  A=new_n157 B=b[2] Y=new_n158
+.gate XOR2  A=new_n158 B=a[2] Y=new_n159
+.gate INV   A=new_n159 Y=new_n160
+.gate XOR2  A=new_n160 B=new_n155 Y=new_n161
+.gate NAND2 A=new_n45 B=new_n103 Y=new_n162
+.gate AOI21 A=new_n42 B=a[2] C=new_n100 Y=new_n163
+.gate NOR2  A=new_n99 B=new_n97 Y=new_n164
+.gate AOI21 A=new_n163 B=new_n97 C=new_n164 Y=new_n165
+.gate AND2  A=new_n165 B=new_n86 Y=new_n166
+.gate OAI21 A=new_n127 B=new_n153 C=new_n125 Y=new_n167
+.gate AOI21 A=new_n167 B=new_n162 C=new_n166 Y=new_n168
+.gate OAI21 A=new_n161 B=new_n122 C=new_n168 Y=new_n169
+.gate AOI21 A=new_n89 B=new_n153 C=new_n169 Y=new_n170
+.gate NAND2 A=new_n112 B=new_n97 Y=new_n171
+.gate NAND2 A=new_n108 B=b[1] Y=new_n172
+.gate OAI21 A=new_n106 B=b[1] C=new_n172 Y=new_n173
+.gate MUX2  S=b[2] B=new_n171 A=new_n173 Y=new_n174
+.gate OAI21 A=new_n174 B=new_n96 C=new_n170 Y=y[2]
+.gate NAND2 A=new_n158 B=a[2] Y=new_n176
+.gate INV   A=new_n176 Y=new_n177
+.gate AOI21 A=new_n159 B=new_n155 C=new_n177 Y=new_n178
+.gate NOR2  A=new_n156 B=b[2] Y=new_n179
+.gate INV   A=new_n179 Y=new_n180
+.gate NAND2 A=new_n180 B=new_n77 Y=new_n181
+.gate XOR2  A=new_n181 B=b[3] Y=new_n182
+.gate NAND2 A=new_n182 B=a[3] Y=new_n183
+.gate INV   A=new_n183 Y=new_n184
+.gate NOR2  A=new_n182 B=a[3] Y=new_n185
+.gate NOR2  A=new_n185 B=new_n184 Y=new_n186
+.gate XOR2  A=new_n186 B=new_n178 Y=new_n187
+.gate NAND2 A=new_n131 B=b[1] Y=new_n188
+.gate AOI21 A=new_n42 B=a[3] C=new_n137 Y=new_n189
+.gate OAI21 A=new_n189 B=b[1] C=new_n188 Y=new_n190
+.gate NOR2  A=new_n90 B=new_n49 Y=new_n191
+.gate AOI21 A=new_n74 B=new_n50 C=new_n191 Y=new_n192
+.gate OAI21 A=new_n127 B=new_n51 C=new_n192 Y=new_n193
+.gate AOI21 A=new_n190 B=new_n86 C=new_n193 Y=new_n194
+.gate OAI21 A=new_n187 B=new_n122 C=new_n194 Y=new_n195
+.gate OAI21 A=new_n146 B=new_n97 C=new_n45 Y=new_n196
+.gate AOI21 A=new_n140 B=new_n97 C=new_n196 Y=new_n197
+.gate NOR2  A=new_n147 B=b[1] Y=new_n198
+.gate INV   A=new_n198 Y=new_n199
+.gate NOR2  A=new_n199 B=new_n45 Y=new_n200
+.gate OR2   A=new_n200 B=new_n197 Y=new_n201
+.gate AOI21 A=new_n201 B=new_n95 C=new_n195 Y=new_n202
+.gate INV   A=new_n202 Y=y[3]
+.gate NOR2  A=new_n96 B=b[2] Y=new_n204
+.gate INV   A=new_n204 Y=new_n205
+.gate AND2  A=new_n186 B=new_n159 Y=new_n206
+.gate AOI21 A=new_n183 B=new_n176 C=new_n185 Y=new_n207
+.gate AOI21 A=new_n206 B=new_n155 C=new_n207 Y=new_n208
+.gate INV   A=new_n77 Y=new_n209
+.gate NOR2  A=new_n180 B=b[3] Y=new_n210
+.gate NOR2  A=new_n210 B=new_n209 Y=new_n211
+.gate XOR2  A=new_n211 B=new_n53 Y=new_n212
+.gate XOR2  A=new_n212 B=a[4] Y=new_n213
+.gate INV   A=new_n213 Y=new_n214
+.gate NOR2  A=new_n214 B=new_n208 Y=new_n215
+.gate INV   A=new_n215 Y=new_n216
+.gate AOI21 A=new_n214 B=new_n208 C=new_n122 Y=new_n217
+.gate AOI21 A=new_n42 B=a[4] C=new_n104 Y=new_n218
+.gate NAND2 A=new_n218 B=new_n97 Y=new_n219
+.gate AOI21 A=new_n163 B=b[1] C=new_n87 Y=new_n220
+.gate NAND2 A=new_n220 B=new_n219 Y=new_n221
+.gate NAND2 A=new_n53 B=new_n60 Y=new_n222
+.gate NOR2  A=new_n53 B=new_n60 Y=new_n223
+.gate OAI21 A=new_n127 B=new_n223 C=new_n125 Y=new_n224
+.gate NAND2 A=new_n89 B=new_n223 Y=new_n225
+.gate NOR2  A=new_n85 B=new_n45 Y=new_n226
+.gate INV   A=new_n226 Y=new_n227
+.gate OAI21 A=new_n227 B=new_n81 C=new_n225 Y=new_n228
+.gate AOI21 A=new_n224 B=new_n222 C=new_n228 Y=new_n229
+.gate NAND2 A=new_n229 B=new_n221 Y=new_n230
+.gate AOI21 A=new_n217 B=new_n216 C=new_n230 Y=new_n231
+.gate OAI21 A=new_n113 B=new_n205 C=new_n231 Y=y[4]
+.gate NAND2 A=new_n212 B=a[4] Y=new_n233
+.gate INV   A=new_n233 Y=new_n234
+.gate NOR2  A=new_n215 B=new_n234 Y=new_n235
+.gate AND2  A=new_n210 B=new_n53 Y=new_n236
+.gate NOR2  A=new_n236 B=new_n209 Y=new_n237
+.gate XOR2  A=new_n237 B=b[5] Y=new_n238
+.gate NOR2  A=new_n238 B=new_n58 Y=new_n239
+.gate NAND2 A=new_n238 B=new_n58 Y=new_n240
+.gate INV   A=new_n240 Y=new_n241
+.gate NOR2  A=new_n241 B=new_n239 Y=new_n242
+.gate XOR2  A=new_n242 B=new_n235 Y=new_n243
+.gate NOR2  A=new_n243 B=new_n122 Y=new_n244
+.gate NOR2  A=new_n125 B=new_n63 Y=new_n245
+.gate AOI21 A=new_n126 B=new_n64 C=new_n245 Y=new_n246
+.gate NAND2 A=new_n189 B=b[1] Y=new_n247
+.gate INV   A=new_n139 Y=new_n248
+.gate OAI21 A=b[0] B=new_n58 C=new_n248 Y=new_n249
+.gate NOR2  A=new_n249 B=b[1] Y=new_n250
+.gate NOR2  A=new_n250 B=new_n87 Y=new_n251
+.gate NAND2 A=new_n89 B=new_n62 Y=new_n252
+.gate OAI21 A=new_n227 B=new_n132 C=new_n252 Y=new_n253
+.gate AOI21 A=new_n251 B=new_n247 C=new_n253 Y=new_n254
+.gate NAND2 A=new_n254 B=new_n246 Y=new_n255
+.gate NOR2  A=new_n255 B=new_n244 Y=new_n256
+.gate OAI21 A=new_n149 B=new_n205 C=new_n256 Y=y[5]
+.gate NAND2 A=new_n242 B=new_n213 Y=new_n258
+.gate OAI21 A=new_n239 B=new_n234 C=new_n240 Y=new_n259
+.gate OAI21 A=new_n258 B=new_n208 C=new_n259 Y=new_n260
+.gate NAND2 A=new_n236 B=new_n61 Y=new_n261
+.gate NAND2 A=new_n261 B=new_n77 Y=new_n262
+.gate XOR2  A=new_n262 B=new_n37 Y=new_n263
+.gate XOR2  A=new_n263 B=new_n143 Y=new_n264
+.gate NAND2 A=new_n264 B=new_n260 Y=new_n265
+.gate NOR2  A=new_n264 B=new_n260 Y=new_n266
+.gate NOR2  A=new_n266 B=new_n122 Y=new_n267
+.gate NAND2 A=b[6] B=a[6] Y=new_n268
+.gate NOR2  A=new_n90 B=new_n268 Y=new_n269
+.gate OAI21 A=new_n42 B=new_n58 C=new_n110 Y=new_n270
+.gate NAND2 A=new_n270 B=new_n97 Y=new_n271
+.gate OAI21 A=new_n218 B=new_n97 C=new_n271 Y=new_n272
+.gate AOI21 A=new_n272 B=new_n86 C=new_n269 Y=new_n273
+.gate OAI21 A=b[6] B=a[6] C=new_n74 Y=new_n274
+.gate OAI21 A=new_n127 B=new_n39 C=new_n274 Y=new_n275
+.gate AOI21 A=new_n226 B=new_n165 C=new_n275 Y=new_n276
+.gate NAND2 A=new_n276 B=new_n273 Y=new_n277
+.gate AOI21 A=new_n267 B=new_n265 C=new_n277 Y=new_n278
+.gate OAI21 A=new_n171 B=new_n205 C=new_n278 Y=y[6]
+.gate OAI21 A=new_n263 B=new_n143 C=new_n265 Y=new_n280
+.gate OAI21 A=new_n261 B=b[6] C=new_n77 Y=new_n281
+.gate XOR2  A=new_n281 B=new_n36 Y=new_n282
+.gate XOR2  A=new_n282 B=new_n280 Y=new_n283
+.gate NOR2  A=new_n283 B=new_n122 Y=new_n284
+.gate NAND2 A=new_n249 B=b[1] Y=new_n285
+.gate AOI21 A=new_n144 B=new_n97 C=new_n198 Y=new_n286
+.gate NAND2 A=new_n286 B=new_n285 Y=new_n287
+.gate NAND2 A=new_n74 B=a[7] Y=new_n288
+.gate OAI21 A=new_n127 B=new_n36 C=new_n288 Y=new_n289
+.gate AOI21 A=new_n287 B=new_n86 C=new_n289 Y=new_n290
+.gate NAND2 A=new_n89 B=a[7] Y=new_n291
+.gate AOI21 A=new_n291 B=new_n125 C=new_n32 Y=new_n292
+.gate AOI21 A=new_n226 B=new_n190 C=new_n292 Y=new_n293
+.gate NAND2 A=new_n293 B=new_n290 Y=new_n294
+.gate NOR2  A=new_n294 B=new_n284 Y=new_n295
+.gate OAI21 A=new_n199 B=new_n205 C=new_n295 Y=y[7]
+.gate NOR2  A=y[5] B=y[4] Y=new_n297
+.gate NOR2  A=y[1] B=y[0] Y=new_n298
+.gate NOR2  A=y[3] B=y[2] Y=new_n299
+.gate NAND2 A=new_n299 B=new_n298 Y=new_n300
+.gate NOR2  A=new_n300 B=y[6] Y=new_n301
+.gate NAND2 A=new_n301 B=new_n297 Y=new_n302
+.gate NOR2  A=new_n302 B=y[7] Y=zero
+.end

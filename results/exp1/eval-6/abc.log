@@ -1,0 +1,4 @@
+ABC command line: "read_genlib /mnt/d/Academia_Trial/Harness/lib/tiny.genlib; read_blif gold.blif; strash; dch; if -g; strash; dch; dc2; refactor -z; balance; map -a; print_stats; write_blif mapped.blif; cec gold.blif".
+
+[1;37malu8                          :[0m i/o =   19/    9  lat =    0  nd =   288  edge =    606  area =469.00  delay =25.80  lev = 19
+Networks are equivalent.  Time =     0.02 sec

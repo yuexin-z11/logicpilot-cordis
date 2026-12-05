@@ -1,0 +1,2 @@
+RECIPE: dch; if -g; strash; dch; dc2; balance; map -a
+REASON: Extends the best-cell recipe (270 cells, delay 28.60) with a balance pass to trim cells while keeping delay under 30, potentially improving the cell-count Pareto point.

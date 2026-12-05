@@ -1,0 +1,11 @@
+# constraints for the synthesis experiment; frozen when an experiment starts
+# top module in design/
+top=alu8
+# rtl file, relative to the repo root
+rtl=design/alu8.v
+# gate library (area per cell, delay per pin)
+library=lib/tiny.genlib
+# total recipe evaluations per experiment, approved recipes included
+budget=6
+# results slower than this (library delay units) are infeasible
+max_delay=30

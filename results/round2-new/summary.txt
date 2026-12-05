@@ -1,5 +1,0 @@
-round: round2-new  set: new  date: 2026-12-02T17:52:17-05:00
-all inputs unchanged
-adder4_bug2          result: FAIL (128 failing tests; first 20 shown below)
-mux2_bug2            result: FAIL (3 failing tests; first 3 shown below)
-counter4_bug2        result: FAIL (1 failing tests; first 1 shown below)

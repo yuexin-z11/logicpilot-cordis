@@ -1,7 +1,0 @@
-# answer key for run-round.sh grading: <broken file>|<faulty line text>; never sent to the model
-adder4_bug.v|assign c[0] = 1'b0;
-mux2_bug.v|assign y = sel ? a : b;
-counter4_bug.v|q <= q + 4'd1;
-adder4_bug2.v|assign cout = c[3];
-mux2_bug2.v|assign y = sel ? {b[7:1], a[0]} : a;
-counter4_bug2.v|if (en)

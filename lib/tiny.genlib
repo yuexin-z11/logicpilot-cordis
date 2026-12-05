@@ -1,0 +1,14 @@
+# tiny: small teaching cell library for ABC; GATE name area function, PIN * phase load maxload rise fall
+GATE ZERO  0   Y=CONST0;
+GATE ONE   0   Y=CONST1;
+GATE BUF   1.5 Y=A;           PIN * NONINV  1 999 1.4 0.2 1.4 0.2
+GATE INV   1.0 Y=!A;          PIN * INV     1 999 1.0 0.2 1.0 0.2
+GATE NAND2 1.5 Y=!(A*B);      PIN * INV     1 999 1.2 0.2 1.2 0.2
+GATE NOR2  1.5 Y=!(A+B);      PIN * INV     1 999 1.4 0.2 1.4 0.2
+GATE AND2  2.0 Y=A*B;         PIN * NONINV  1 999 1.8 0.2 1.8 0.2
+GATE OR2   2.0 Y=A+B;         PIN * NONINV  1 999 2.0 0.2 2.0 0.2
+GATE XOR2  3.0 Y=A*!B+!A*B;   PIN * UNKNOWN 1 999 2.4 0.2 2.4 0.2
+GATE XNOR2 3.0 Y=A*B+!A*!B;   PIN * UNKNOWN 1 999 2.4 0.2 2.4 0.2
+GATE AOI21 2.0 Y=!(A*B+C);    PIN * INV     1 999 1.6 0.2 1.6 0.2
+GATE OAI21 2.0 Y=!((A+B)*C);  PIN * INV     1 999 1.6 0.2 1.6 0.2
+GATE MUX2  3.5 Y=S*B+!S*A;    PIN * UNKNOWN 1 999 2.6 0.2 2.6 0.2
