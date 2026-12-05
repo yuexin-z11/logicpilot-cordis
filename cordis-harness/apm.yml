@@ -1,5 +1,5 @@
 name: student-61c9ad14-harness
-version: 0.0.4
+version: 0.0.6
 description: Empty Cordis starting point that turns the first student prompt into a signed harness
 author: Cogentive Inc.
 targets:

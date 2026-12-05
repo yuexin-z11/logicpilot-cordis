@@ -160,10 +160,14 @@ Run it on the correct `mux2.v` and you get `result: PASS` and
 - `logicpilot-tests/` holds three small designs. Each has a correct version, two broken versions
   and a self-checking testbench. `answers.txt` is the grading key and is never shown to the model.
 - `results/` has the saved reports from every test round.
-- `cordis-harness/` is a copy of the Cordis harness itself. `SKILL.md` is the current (v0.0.4)
-  instruction file the model runs with, and `SKILL-v0.0.1.md` to `SKILL-v0.0.4.md` show how
-  evolution changed it over time. `apm.yml` is the package manifest. The live, signed copy is
-  installed by Cordis under `~/.local/share/cogentive/cordis/`; the Cordis runtime code
+- `cordis-harness/` holds the Cordis harness instructions. `SKILL-v0.0.1.md` to
+  `SKILL-v0.0.6.md` are the versions Cordis evolution produced, and `SKILL.md` is the installed
+  one (v0.0.6). Up to v0.0.4 the skill described running the tools, which the runner can't do;
+  v0.0.5 and v0.0.6 came from two short evolution requests and describe the real job: judge only
+  the supplied simulator output, never contradict the script's verdict, use LINE 0 when the
+  module is not at fault, and reply as `VERDICT / LINE / FIX / EXPLANATION`. `SKILL-target.md`
+  is the hand-written target those requests aimed for. `apm.yml` is the installed manifest. The
+  live, signed harness is under `~/.local/share/cogentive/cordis/`; the Cordis runtime code
   (`bin/`, `lib/`) belongs to Cogentive and isn't copied here.
 
 The planted bugs:
@@ -250,6 +254,7 @@ To grade the model on the unseen bugs (3 model calls):
 | 3 | original bugs (repeat) | first version | 3 of 3 | same answers as round 1 |
 | 4 | unseen bugs | computed facts + mixed sample + line numbers | 3 of 3 (auto-graded) | adder pattern explained correctly both ways |
 | 5 | unseen bugs | hardened script (kinds, checks, cache) | 3 of 3 (auto-graded) | verdict and cited line verified for all 3; 3 model calls |
+| 6 | unseen bugs | harness v0.0.6 (explain-only skill) | 3 of 3 (auto-graded) | same answers with the evolved skill; adder note misread "differing bits: 4" as a count, so the label now says bit positions |
 
 ## What the project found
 
@@ -262,6 +267,10 @@ To grade the model on the unseen bugs (3 model calls):
   `logicpilot.sh` runs the tools itself and only sends real output.
 - **Giving the model the numbers fixed its math.** Once the script started computing the exact
   differences, the model stopped getting the adder pattern backwards.
+- **Short, specific evolution requests work.** Two one-sentence requests turned the skill from
+  "run iverilog and vvp" (v0.0.4) into an explain-only judge (v0.0.6) that never contradicts the
+  script's verdict and uses LINE 0 when the module isn't at fault. Each request also runs as a
+  normal task, and without real data the model invented an adder failure.
 - **Every run also costs a GLM job.** Each `cordis-agent` run quietly submits an evolution
   proposal. The ones with long prompts failed with "GLM did not return a bootstrap JSON object";
   short ones went through.

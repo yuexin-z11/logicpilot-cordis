@@ -77,7 +77,7 @@ annotate() {
             if (( (x >> b) & 1 )); then bits+="${bits:+,}$b"; fi
           done
         fi
-        printf '%s  [actual-expected=%+d%s]\n' "$line" $(( a - e )) "${bits:+, differing bits: $bits}"
+        printf '%s  [actual-expected=%+d%s]\n' "$line" $(( a - e )) "${bits:+, differing bit positions (bit 0 = LSB): $bits}"
       elif [[ $ev$av == *[xXzZ]* ]]; then
         printf '%s  [contains x/z: a signal is undriven, unconnected or uninitialized]\n' "$line"
       else
@@ -348,7 +348,10 @@ if [[ $dry_run == 1 ]]; then
   exit 1
 fi
 
-key=$(printf '%s\n%s' "${CORDIS_BASE_MODEL:-default}" "$prompt" | sha256sum | cut -c1-32)
+# cache key covers model, installed harness version and prompt, so an evolved harness is re-asked
+harness_ver=$(cat "${XDG_DATA_HOME:-$HOME/.local/share}"/cogentive/cordis/evolved/harnesses/*/current.json 2>/dev/null \
+  | grep -oE '"version": *"[^"]*"' | head -n1)
+key=$(printf '%s\n%s\n%s' "${CORDIS_BASE_MODEL:-default}" "${harness_ver:-none}" "$prompt" | sha256sum | cut -c1-32)
 if [[ $no_cache != 1 && -s $cache_dir/$key.txt ]]; then
   reply=$(cat "$cache_dir/$key.txt")
   model=cached

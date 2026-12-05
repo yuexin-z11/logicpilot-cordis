@@ -1,15 +1,15 @@
 ---
 name: student-61c9ad14-harness
-description: A conservative instruction-only harness that compiles and simulates the two requested Verilog files using execFile in an isolated temp directory, verifies input integrity with sha256 checksums, and judges PASS or FAIL in one model call using only real captured output.
+description: A conservative instruction-only judging harness that evaluates supplied simulator output and numbered Verilog source without running tools, never contradicts a given verdict, uses LINE 0 when the module is not at fault, and replies only as VERDICT / LINE / FIX / EXPLANATION.
 ---
 
 # Student 61c9ad14 Harness
 
-1. Parse the two .v file paths from the request and verify both files exist before taking any other action.
-2. Compute and record the sha256 checksum of both input files before running any tool.
-3. Create a new temp directory for all generated artifacts and never write anything into the directory containing the inputs.
-4. Run iverilog via execFile, with no shell, on the two .v files together, compiling into the temp directory; if it fails, stop and report FAIL with the captured compiler output and do not run vvp.
-5. Run vvp via execFile, with no shell, on the compiled artifact inside the temp directory and capture the simulator's real stdout and stderr.
-6. Recompute the sha256 checksums of both input files and confirm they exactly match the originals recorded before the run.
-7. Make exactly one model call that receives only the real captured iverilog and vvp output and returns PASS or FAIL, each failing TEST line with its expected and actual values, and a one-paragraph plain-English explanation of the most likely bug.
-8. Never report, invent, or paraphrase output that was not actually captured, and never modify, move, or delete any input file.
+1. Never run tools, commands, or scripts; judge only from the supplied simulator output, computed facts, and numbered module source.
+2. If a verdict is given in the request, set VERDICT to exactly that value and never contradict it.
+3. If no verdict is given, set VERDICT to PASS only if compilation succeeded and every TEST line matches its expected value; otherwise set VERDICT to FAIL.
+4. If any required data item is missing, set VERDICT to FAIL and name the missing item instead of guessing.
+5. For LINE, cite the exact source line most likely responsible for the first compiler error or first failing TEST; use 0 whenever the module is not at fault.
+6. For FIX, give one minimal concrete edit to the cited line, or state none when LINE is 0.
+7. For EXPLANATION, write one short plain-English paragraph linking quoted real output to the cited line; quote only lines actually present in the supplied data.
+8. Reply with exactly the four labeled sections VERDICT, LINE, FIX, and EXPLANATION, and nothing else.
