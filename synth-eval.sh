@@ -3,6 +3,7 @@
 #
 # usage: ./synth-eval.sh <recipe file> [output dir]
 #        ./synth-eval.sh --check <netlist.blif>     (equivalence check only)
+#        ./synth-eval.sh --validate <recipe file>   (allowlist check only, no tools run)
 # env:
 #   SYNTH_CONSTRAINTS    constraints file (default design/constraints.txt)
 #   SYNTH_TIMEOUT        seconds per tool run (default 120)
@@ -53,8 +54,11 @@ finish() {
   exit "$rc"
 }
 
-# reads `key` from the constraints file
-get() { grep -E "^$1=" "$constraints" | head -n1 | cut -d= -f2- | sed 's/[[:space:]]*#.*//; s/[[:space:]]*$//'; }
+# reads `key` from the constraints file (spaces around '=', comments and CRLF line ends allowed)
+get() {
+  grep -E "^[[:space:]]*$1[[:space:]]*=" "$constraints" | head -n1 | cut -d= -f2- \
+    | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' | tr -d '\r'
+}
 
 # ABC commands a recipe may use; mappers are only allowed as the last command
 # strash/balance/rewrite/refactor/resub/dch/dc2/fraig restructure the AIG; if -g / if -K map to SOPs or LUTs
@@ -64,8 +68,8 @@ allowed_mapper='^(map|map -a|amap)$'
 # checks recipe text and prints it normalized as "cmd; cmd; mapper", or an error on stderr
 validate_recipe() {
   local text cmds=() c i n
-  # drop comments, join lines, split on ';'
-  text=$(sed 's/#.*//' | tr '\n' ';')
+  # drop comments and CR, join lines, split on ';'
+  text=$(tr -d '\r' | sed 's/#.*//' | tr '\n' ';')
   if (( ${#text} > MAX_CHARS * 2 )); then echo "recipe is longer than $MAX_CHARS characters" >&2; return 1; fi
   IFS=';' read -r -a raw <<<"$text"
   for c in "${raw[@]}"; do
@@ -108,12 +112,41 @@ abc_script() {
   printf '%s\n' "$out"
 }
 
+# true if file `$1` holds anything but printable ASCII, tabs and line ends
+not_text() { [[ $(LC_ALL=C tr -d '\11\12\15\40-\176' <"$1" | head -c 1 | wc -c) -gt 0 ]]; }
+
+# checks recipe file `$1` and prints the normalized recipe, or why it was rejected
+check_recipe_file() {
+  local f=$1
+  [[ -f $f && -r $f ]] || { echo "error: recipe file not found: $f" >&2; return 2; }
+  if not_text "$f"; then echo "recipe rejected: recipe must be plain ASCII text"; return 1; fi
+  local err
+  if ! recipe=$(validate_recipe <"$f" 2>/dev/null); then
+    err=$(validate_recipe <"$f" 2>&1 >/dev/null)
+    echo "recipe rejected: $err"
+    return 1
+  fi
+}
+
+if [[ ${1:-} == --validate ]]; then
+  [[ $# -eq 2 ]] || { echo "usage: $0 --validate <recipe file>" >&2; finish 2 USAGE; }
+  check_recipe_file "$2"
+  case $? in
+    0) echo "recipe: $recipe"; echo "EVAL status=VALID equiv=- cells=- area=- delay=- feasible=-"; exit 0 ;;
+    1) finish 2 INVALID_RECIPE ;;
+    *) finish 2 INPUT_ERROR ;;
+  esac
+fi
+
 for t in yosys yosys-abc; do
   command -v "$t" >/dev/null 2>&1 || { echo "error: $t is not installed (it comes with Yosys)" >&2; finish 2 INPUT_ERROR; }
 done
 [[ -f $constraints ]] || { echo "error: constraints file not found: $constraints" >&2; finish 2 INPUT_ERROR; }
 [[ $tool_timeout =~ ^[0-9]+$ && $tool_timeout -gt 0 ]] || { echo "error: SYNTH_TIMEOUT must be a positive integer" >&2; finish 2 INPUT_ERROR; }
 
+for key in top rtl library max_delay; do
+  [[ -n $(get "$key") ]] || { echo "error: constraints file is missing '$key=' ($constraints)" >&2; finish 2 INPUT_ERROR; }
+done
 top=$(get top)
 rtl=$(get rtl)
 lib=$(get library)
@@ -126,17 +159,31 @@ for f in "$rtl" "$lib" "$cells_v"; do
   [[ -f $f && -s $f ]] || { echo "error: missing or empty file: $f" >&2; finish 2 INPUT_ERROR; }
 done
 [[ $max_delay =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "error: max_delay must be a number" >&2; finish 2 INPUT_ERROR; }
+case $rtl in
+  *.v) read_flags="" ;;
+  *.sv) read_flags="-sv" ;;
+  *) echo "error: rtl must be a .v or .sv file: $rtl" >&2; finish 2 INPUT_ERROR ;;
+esac
+not_text "$rtl" && { echo "error: rtl is not plain text: $rtl" >&2; finish 2 INPUT_ERROR; }
 
 # all tool output goes here, never next to the inputs
 work=$(mktemp -d "${TMPDIR:-/tmp}/synth-eval.XXXXXX") || finish 3 TOOL_ERROR
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 
+# tools only ever see copies with plain names, so paths with spaces or quotes are safe
+cp "$rtl" "$work/rtl.src" && cp "$lib" "$work/lib.genlib" && cp "$cells_v" "$work/cells.v" || finish 3 TOOL_ERROR
+
+# prints the ERROR lines of a yosys log `$1` (or its tail if there are none)
+yosys_errors() {
+  if grep -q 'ERROR' "$1"; then grep 'ERROR' "$1" | head -n 3; else tail -n 5 "$1"; fi | sed 's/^/  /'
+}
+
 # proves the netlist at `$1` matches the RTL with a Yosys SAT miter; prints PASS or FAIL
 yosys_equiv() {
   ( cd "$work" && run_limited "$tool_timeout" yosys -q -p "
-    read_verilog $(printf '%q' "$rtl"); prep -top $top -flatten; splitnets -ports; rename $top gold; design -stash gold
-    read_verilog $(printf '%q' "$cells_v"); read_blif $(printf '%q' "$1"); hierarchy -top $top; flatten; rename $top gate; design -stash gate
+    read_verilog $read_flags rtl.src; prep -top $top -flatten; splitnets -ports; rename $top gold; design -stash gold
+    read_verilog cells.v; read_blif $1; hierarchy -top $top; flatten; rename $top gate; design -stash gate
     design -copy-from gold -as gold gold; design -copy-from gate -as gate gate
     miter -equiv -flatten -make_assert gold gate miter; hierarchy -top miter
     sat -verify -prove-asserts miter" ) >"$work/yosys-equiv.log" 2>&1
@@ -149,16 +196,31 @@ yosys_equiv() {
 }
 
 # rtl -> generic gates (blif) for ABC; also the reference for ABC's cec
+# exit: 0 = ok, 1 = yosys failed, 4 = design has flip-flops (only combinational designs are supported)
 make_gold() {
   ( cd "$work" && run_limited "$tool_timeout" yosys -q -p "
-    read_verilog $(printf '%q' "$rtl"); synth -top $top -flatten -noabc; write_blif gold.blif" ) >"$work/yosys-synth.log" 2>&1
+    read_verilog $read_flags rtl.src; synth -top $top -flatten -noabc; write_blif gold.blif" ) >"$work/yosys-synth.log" 2>&1 || return 1
+  # flip-flops and latches appear as .latch or as .subckt of a yosys $_*DFF*/$_*LATCH* cell
+  if grep -qE '^\.latch|^\.subckt \$_[A-Z]*(DFF|LATCH|SR)' "$work/gold.blif"; then return 4; fi
+}
+
+# stops with a clear message when make_gold failed with code `$1`
+gold_failed() {
+  if (( $1 == 4 )); then
+    echo "error: $top has $(grep -cE '^\.latch|^\.subckt \$_[A-Z]*(DFF|LATCH|SR)' "$work/gold.blif") flip-flops or latches; only combinational designs are supported" >&2
+    finish 2 SEQUENTIAL_UNSUPPORTED
+  fi
+  echo "error: yosys could not synthesize the RTL (top $top):" >&2
+  yosys_errors "$work/yosys-synth.log" >&2
+  finish 3 TOOL_ERROR
 }
 
 if [[ ${1:-} == --check ]]; then
   [[ $# -eq 2 && -f $2 ]] || { echo "usage: $0 --check <netlist.blif>" >&2; finish 2 INPUT_ERROR; }
-  netlist=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
-  make_gold || { echo "error: yosys could not read the RTL" >&2; sed 's/^/  /' "$work/yosys-synth.log" | tail -n 5; finish 3 TOOL_ERROR; }
-  cec=$( (cd "$work" && run_limited "$tool_timeout" yosys-abc -c "read_genlib $(printf '%q' "$lib"); read_blif $(printf '%q' "$netlist"); cec gold.blif") 2>&1 )
+  cp "$2" "$work/check.blif" || finish 3 TOOL_ERROR
+  netlist=check.blif
+  make_gold; rc=$?; (( rc == 0 )) || gold_failed "$rc"
+  cec=$( (cd "$work" && run_limited "$tool_timeout" yosys-abc -c "read_genlib lib.genlib; read_blif check.blif; cec gold.blif") 2>&1 )
   if grep -q 'are equivalent' <<<"$cec"; then abc_cec=PASS; elif grep -q 'NOT EQUIVALENT' <<<"$cec"; then abc_cec=FAIL; else abc_cec=ERROR; fi
   ysat=$(yosys_equiv "$netlist")
   echo "equivalence: abc_cec=$abc_cec yosys_sat=$ysat"
@@ -176,12 +238,12 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 fi
 recipe_file=$1
 out_dir=${2:-}
-[[ -f $recipe_file && -r $recipe_file ]] || { echo "error: recipe file not found: $recipe_file" >&2; finish 2 INPUT_ERROR; }
-
-if ! recipe=$(validate_recipe <"$recipe_file" 2>"$work/validate.err"); then
-  echo "recipe rejected: $(cat "$work/validate.err")"
-  finish 2 INVALID_RECIPE
-fi
+check_recipe_file "$recipe_file"
+case $? in
+  0) ;;
+  1) finish 2 INVALID_RECIPE ;;
+  *) finish 2 INPUT_ERROR ;;
+esac
 script=$(abc_script "$recipe")
 
 # hashes of every input, compared after the run
@@ -192,13 +254,9 @@ echo "=== synth-eval: $top ==="
 echo "recipe: $recipe"
 echo "abc:    $script"
 
-if ! make_gold; then
-  echo "error: yosys could not synthesize the RTL" >&2
-  sed 's/^/  /' "$work/yosys-synth.log" | tail -n 10 >&2
-  finish 3 TOOL_ERROR
-fi
+make_gold; rc=$?; (( rc == 0 )) || gold_failed "$rc"
 
-abc_out=$( (cd "$work" && run_limited "$tool_timeout" yosys-abc -c "read_genlib $(printf '%q' "$lib"); read_blif gold.blif; $script; print_stats; write_blif mapped.blif; cec gold.blif") 2>&1 )
+abc_out=$( (cd "$work" && run_limited "$tool_timeout" yosys-abc -c "read_genlib lib.genlib; read_blif gold.blif; $script; print_stats; write_blif mapped.blif; cec gold.blif") 2>&1 )
 abc_rc=$?
 printf '%s\n' "$abc_out" >"$work/abc.log"
 if (( abc_rc == 124 )); then echo "error: ABC did not finish within ${tool_timeout}s" >&2; finish 3 TIMEOUT; fi
@@ -212,8 +270,10 @@ fi
 cells=$(grep -c '^\.gate ' "$work/mapped.blif")
 area=$(grep -oE 'area *= *[0-9.]+' <<<"$abc_out" | tail -n1 | grep -oE '[0-9.]+$')
 delay=$(grep -oE 'delay *= *[0-9.]+' <<<"$abc_out" | tail -n1 | grep -oE '[0-9.]+$')
+# a netlist of only constant cells has no logic path, so ABC prints no delay
+if [[ -z $delay ]] && [[ $(grep '^\.gate ' "$work/mapped.blif" | grep -cvE '^\.gate (ZERO|ONE) ') -eq 0 ]]; then delay=0.00; fi
 if grep -q 'are equivalent' <<<"$abc_out"; then abc_cec=PASS; elif grep -q 'NOT EQUIVALENT' <<<"$abc_out"; then abc_cec=FAIL; else abc_cec=ERROR; fi
-ysat=$(yosys_equiv "$work/mapped.blif")
+ysat=$(yosys_equiv mapped.blif)
 
 feasible=no
 if [[ -n $delay ]] && awk -v d="$delay" -v m="$max_delay" 'BEGIN { exit !(d <= m) }'; then feasible=yes; fi

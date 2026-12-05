@@ -62,7 +62,7 @@ exp() {
 }
 
 # hashes of every committed input, to prove the suite writes nothing there
-tree_state() { (cd "$here" && find design lib recipes -type f -print0 | sort -z | xargs -0 "${sha_cmd[@]}") }
+tree_state() { (cd "$here" && find design lib recipes tests -type f -print0 | sort -z | xargs -0 "${sha_cmd[@]}") }
 before=$(tree_state)
 
 echo "approved recipes"
@@ -105,6 +105,36 @@ check "bad top name" 2 "bad top module name" "" -- env SYNTH_CONSTRAINTS="$scrat
 check "bad timeout value" 2 "SYNTH_TIMEOUT" "" -- env SYNTH_TIMEOUT=abc "$ev" "$here/recipes/approved/area.abc"
 check "tight delay limit marks infeasible" 0 "feasible=no" "" -- env SYNTH_CONSTRAINTS="$(constraints 6 5)" "$ev" "$here/recipes/approved/area.abc"
 
+echo "other designs and file formats"
+fx=$here/tests/fixtures
+# constraints for fixture design `$2` with top `$1`
+design() { sed -e "s|^top=.*|top=$1|" -e "s|^rtl=.*|rtl=$2|" "$here/design/constraints.txt" >"$scratch/d-$1.txt"; printf '%s' "$scratch/d-$1.txt"; }
+area_recipe=$here/recipes/approved/area.abc
+check "other design, spaces in path" 0 "status=OK equiv=PASS" "" -- env SYNTH_CONSTRAINTS="$(design mul4 "$fx/dir with space/mul4.v")" "$ev" "$area_recipe"
+check "SystemVerilog .sv" 0 "status=OK equiv=PASS" "" -- env SYNTH_CONSTRAINTS="$(design sv1 "$fx/sv1.sv")" "$ev" "$area_recipe"
+check "hierarchy and parameters" 0 "status=OK equiv=PASS" "" -- env SYNTH_CONSTRAINTS="$(design top2 "$fx/top2.v")" "$ev" "$area_recipe"
+check "constant outputs -> delay 0" 0 "status=OK equiv=PASS cells=[0-9]+ area=[0-9.]+ delay=0.00 feasible=yes" "" -- env SYNTH_CONSTRAINTS="$(design konst "$fx/konst.v")" "$ev" "$area_recipe"
+check "flip-flops rejected" 2 "SEQUENTIAL_UNSUPPORTED" "status=OK" -- env SYNTH_CONSTRAINTS="$(design cnt "$fx/cnt.v")" "$ev" "$area_recipe"
+check "inferred latch rejected" 2 "SEQUENTIAL_UNSUPPORTED" "status=OK" -- env SYNTH_CONSTRAINTS="$(design lat "$fx/lat.v")" "$ev" "$area_recipe"
+check "RTL syntax error shown" 3 "ERROR: syntax error" "status=OK" -- env SYNTH_CONSTRAINTS="$(design bad "$fx/bad.v")" "$ev" "$area_recipe"
+check "top not found shown" 3 "Module .nosuch. not found" "" -- env SYNTH_CONSTRAINTS="$(design nosuch "$here/design/alu8.v")" "$ev" "$area_recipe"
+cp "$here/design/alu8.v" "$scratch/alu8.txt"
+check "rtl must be .v or .sv" 2 "must be a .v or .sv file" "" -- env SYNTH_CONSTRAINTS="$(design alu8 "$scratch/alu8.txt")" "$ev" "$area_recipe"
+printf 'dch; map -a\r\n' >"$scratch/crlf.abc"
+check "CRLF recipe accepted" 0 "recipe: dch; map -a$" "" -- "$ev" "$scratch/crlf.abc"
+sed 's/$/\r/' "$here/design/constraints.txt" >"$scratch/crlf.txt"
+check "CRLF constraints accepted" 0 "status=OK" "" -- env SYNTH_CONSTRAINTS="$scratch/crlf.txt" "$ev" "$area_recipe"
+sed 's/^max_delay=/max_delay = /' "$here/design/constraints.txt" >"$scratch/sp.txt"
+check "spaces around = accepted" 0 "max 30" "" -- env SYNTH_CONSTRAINTS="$scratch/sp.txt" "$ev" "$area_recipe"
+grep -v '^library=' "$here/design/constraints.txt" >"$scratch/nolib.txt"
+check "missing key named" 2 "missing 'library='" "" -- env SYNTH_CONSTRAINTS="$scratch/nolib.txt" "$ev" "$area_recipe"
+printf 'dch\342\200\213; map\n' >"$scratch/zw.abc"
+check "non-ASCII recipe rejected" 2 "plain ASCII" "" -- "$ev" "$scratch/zw.abc"
+head -c 512 /dev/urandom >"$scratch/bin.abc"
+check "binary recipe rejected" 2 "plain ASCII" "warning" -- "$ev" "$scratch/bin.abc"
+check "--validate accepts a good recipe" 0 "status=VALID" "" -- "$ev" --validate "$area_recipe"
+check "--validate rejects a bad one" 2 "INVALID_RECIPE" "" -- "$ev" --validate "$scratch/zw.abc"
+
 echo "experiments (fake model)"
 c6=$(constraints 6)
 check "full run spends the budget exactly" 0 "used=6 budget=6 calls=3" "" -- exp good e1 "$c6"
@@ -138,9 +168,44 @@ check "slow model times out" 3 "model call failed" "" -- exp slow e9 "$c4" SYNTH
 check "no key -> no real call" 3 "CORDIS_GATEWAY_API_KEY is not set" "asking the model" -- exp good e10 "$c4" SYNTH_AGENT=cordis-agent
 check "dry run prints prompt only" 0 "RECIPE: <commands separated by ;>" "asking the model" -- exp good e11 "$c4" SYNTH_DRY_RUN=1
 check "prompt lists the results" 0 "approved:area OK cells=275" "" -- exp good e12 "$c4" SYNTH_DRY_RUN=1
+check "budget = approved -> no model calls" 0 "calls=0 pareto=3" "asking the model" -- exp good e13 "$(constraints 3)"
+check "nothing feasible -> empty front" 0 "pareto=0" "" -- exp good e14 "$(constraints 4 5)"
+assert "empty front explained in report" grep -q "No result was both equivalent" "$scratch/results/e14/report.md"
+mkdir -p "$scratch/badapproved"
+cp "$here"/recipes/approved/*.abc "$scratch/badapproved/"
+printf 'dch; write_blif x; map\n' >"$scratch/badapproved/zz-bad.abc"
+check "invalid approved recipe stops before spending" 2 "approved recipe zz-bad.abc is invalid" "approved recipes:" -- \
+  exp good e15 "$(constraints 6)" SYNTH_APPROVED="$scratch/badapproved"
+assert "no experiment folder for the refused run" test ! -d "$scratch/results/e15"
+
+echo "concurrency and interrupts"
+cc=$(constraints 6)
+# two runs of the same experiment at once: one must refuse, the ledger must stay clean
+exp good same "$cc" >"$scratch/same1.out" 2>&1 &
+exp good same "$cc" >"$scratch/same2.out" 2>&1 &
+wait
+assert "second concurrent run refused" grep -q "already running" "$scratch/same1.out" "$scratch/same2.out"
+assert "ledger numbered 1..6 with no repeats" test "$(cut -f1 "$scratch/results/same/ledger.tsv" | tail -n +2 | tr '\n' ' ')" == "1 2 3 4 5 6 "
+assert "no lock left behind" test ! -e "$scratch/results/.same.lock"
+mkdir -p "$scratch/results/.stale.lock"
+echo 999999 >"$scratch/results/.stale.lock/pid"
+check "stale lock is taken over" 0 "removing a stale lock" "" -- exp good stale "$cc"
+# interrupt during a slow model call, then resume
+exp slow intr "$cc" SYNTH_AGENT_TIMEOUT=60 >"$scratch/intr.out" 2>&1 &
+for _ in $(seq 120); do grep -q 'asking the model' "$scratch/intr.out" 2>/dev/null && break; sleep 0.25; done
+sleep 0.5
+ipid=$(cat "$scratch/results/.intr.lock/pid" 2>/dev/null)
+kill -TERM "$ipid" 2>/dev/null
+for _ in $(seq 50); do kill -0 "$ipid" 2>/dev/null || break; sleep 0.1; done
+sleep 1
+assert "interrupted run stops within 5 s" bash -c "! kill -0 '$ipid' 2>/dev/null"
+assert "interrupt leaves no model process" test "$(ps -eo args= | awk -v f="$fake" '$2 == f' | wc -l)" -eq 0
+assert "interrupt removes the lock" test ! -e "$scratch/results/.intr.lock"
+assert "interrupted slot not counted" test "$(( $(wc -l <"$scratch/results/intr/ledger.tsv") - 1 ))" -eq 3
+check "resume after interrupt finishes" 0 "used=6 budget=6" "" -- exp good intr "$cc"
 
 after=$(tree_state)
-assert "design/, lib/ and recipes/ untouched by the whole suite" test "$before" == "$after"
+assert "design/, lib/, recipes/ and tests/ untouched by the whole suite" test "$before" == "$after"
 
 echo
 echo "passed $pass, failed $fail"
