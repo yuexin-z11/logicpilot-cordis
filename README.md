@@ -256,6 +256,57 @@ To grade the model on the unseen bugs (3 model calls; each round needs a new nam
 | 5 | unseen bugs | hardened script (kinds, checks, cache) | 3 of 3 (auto-graded) | verdict and cited line verified for all 3; 3 model calls |
 | 6 | unseen bugs | harness v0.0.6 (explain-only skill) | 3 of 3 (auto-graded) | same answers with the evolved skill; adder note misread "differing bits: 4" as a count, so the label now says bit positions |
 
+## Benchmark
+
+Measured on WSL (Linux on Windows) with the repo on the `D:` drive, median of 5 runs, using
+local and cached runs only (no real model calls).
+
+### Speed
+
+| Design | Plain iverilog + vvp | LogicPilot, no model (PASS or dry run) | LogicPilot, cached answer | Real model call |
+|---|---|---|---|---|
+| adder4 (correct) | 15 ms | 125 ms | not needed | not needed |
+| adder4_bug2 | 16 ms | 168 ms | 180 ms | ~2-3 s* |
+| mux2_bug2 | 13 ms | 196 ms | 224 ms | ~3 s* |
+| counter4_bug2 | 13 ms | 194 ms | 186 ms | ~2 s* |
+
+\*Estimated from the times round 6 saved each report, not a measured timer.
+
+- The designs themselves simulate almost instantly (about 10 ms to compile, 7 ms to run).
+- LogicPilot adds about 0.1-0.2 s for input checks, the temp folder and building the prompt; part
+  of that is WSL being slow to read files on a Windows drive.
+- The model call is the only slow step, and it only happens on a FAIL. A passing design never
+  pays for it, and a repeated run comes back from the cache in about 0.2 s.
+
+### Output size
+
+| Design | Plain simulator output | Prompt sent to the model | LogicPilot report |
+|---|---|---|---|
+| adder4_bug2 | 513 lines (128 failures) | 3,670 chars (20 sampled failures) | 38 lines |
+| mux2_bug2 | 11 lines (3 failures) | 1,299 chars | 21 lines |
+| counter4_bug2 | 22 lines (1 failure) | 1,174 chars | 19 lines |
+
+Every prompt stays well under the 8,000-character limit.
+
+### Accuracy and reliability
+
+| Rounds | Version | Faulty line found |
+|---|---|---|
+| 1-3 | first script, original and unseen bugs | 9 of 9 |
+| 4 | computed facts + line numbers | 3 of 3 |
+| 5 | hardened script | 3 of 3 |
+| 6 | evolved harness v0.0.6 | 3 of 3 |
+| **Total** | | **18 of 18** (18 real calls) |
+
+The edge-case suite passes 58 of 58, including 6 runs in parallel, with zero real calls.
+
+The test set is small (six bugs in three small designs), so 18 of 18 is a good sign rather than
+proof that it works on larger designs. To time a real call yourself (1 DeepSeek call):
+
+```bash
+time LOGICPILOT_NO_CACHE=1 ./logicpilot.sh logicpilot-tests/mux2_bug2.v logicpilot-tests/tb_mux2.v
+```
+
 ## What the project found
 
 - **Cordis evolution only changes instructions.** Every evolution (v0.0.1 to v0.0.6) only
