@@ -160,6 +160,11 @@ Run it on the correct `mux2.v` and you get `result: PASS` and
 - `logicpilot-tests/` holds three small designs. Each has a correct version, two broken versions
   and a self-checking testbench. `answers.txt` is the grading key and is never shown to the model.
 - `results/` has the saved reports from every test round.
+- `cordis-harness/` is a copy of the Cordis harness itself. `SKILL.md` is the current (v0.0.4)
+  instruction file the model runs with, and `SKILL-v0.0.1.md` to `SKILL-v0.0.4.md` show how
+  evolution changed it over time. `apm.yml` is the package manifest. The live, signed copy is
+  installed by Cordis under `~/.local/share/cogentive/cordis/`; the Cordis runtime code
+  (`bin/`, `lib/`) belongs to Cogentive and isn't copied here.
 
 The planted bugs:
 

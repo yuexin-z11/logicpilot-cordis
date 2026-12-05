@@ -1,0 +1,12 @@
+name: student-61c9ad14-harness
+version: 0.0.4
+description: Empty Cordis starting point that turns the first student prompt into a signed harness
+author: Cogentive Inc.
+targets:
+  - codex
+dependencies:
+  apm: []
+  mcp: []
+includes: auto
+scripts:
+  smoke: node test/smoke.mjs
