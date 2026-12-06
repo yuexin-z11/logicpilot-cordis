@@ -10,6 +10,7 @@
 #   SYNTH_AGENT          command for the model call (default cordis-agent; tests use a fake)
 #   SYNTH_AGENT_TIMEOUT  seconds before the model call is stopped (default 240)
 #   SYNTH_RESULTS        results folder (default results/)
+#   SYNTH_APPROVED       approved recipe folder (default recipes/approved/)
 # exit: 0 = finished, 2 = usage or input error, 3 = model call failed (results so far are kept)
 set -uo pipefail
 
@@ -19,7 +20,7 @@ agent=${SYNTH_AGENT:-cordis-agent}
 agent_timeout=${SYNTH_AGENT_TIMEOUT:-240}
 dry_run=${SYNTH_DRY_RUN:-0}
 results_root=${SYNTH_RESULTS:-$here/results}
-approved_dir=$here/recipes/approved
+approved_dir=${SYNTH_APPROVED:-$here/recipes/approved}
 # cordis-agent rejects prompts over 8000 chars
 PROMPT_LIMIT=7900
 
@@ -60,7 +61,11 @@ redact() {
   printf '%s\n' "$text"
 }
 
-get() { grep -E "^$1=" "$constraints" | head -n1 | cut -d= -f2- | sed 's/[[:space:]]*#.*//; s/[[:space:]]*$//'; }
+# reads `key` from the constraints file (spaces around '=', comments and CRLF line ends allowed)
+get() {
+  grep -E "^[[:space:]]*$1[[:space:]]*=" "$constraints" | head -n1 | cut -d= -f2- \
+    | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' | tr -d '\r'
+}
 
 [[ $# -eq 1 ]] || die "usage: $0 <experiment-name>"
 name=$1
@@ -78,6 +83,11 @@ shopt -u nullglob
 (( ${#approved[@]} > 0 )) || die "no approved recipes in $approved_dir"
 (( budget >= ${#approved[@]} )) || die "budget ($budget) is smaller than the number of approved recipes (${#approved[@]})"
 (( budget <= 50 )) || die "budget ($budget) is above the hard cap of 50 evaluations"
+# every approved recipe must pass the allowlist before any budget is spent
+for f in "${approved[@]}"; do
+  "$here/synth-eval.sh" --validate "$f" >/dev/null 2>&1 \
+    || die "approved recipe $(basename "$f") is invalid: $("$here/synth-eval.sh" --validate "$f" 2>&1 | head -n1)"
+done
 
 rtl=$(get rtl); lib=$(get library)
 [[ $rtl == /* ]] || rtl=$here/$rtl
@@ -86,6 +96,41 @@ rtl=$(get rtl); lib=$(get library)
 out=$results_root/$name
 ledger=$out/ledger.tsv
 frozen=$out/frozen.txt
+
+# one run per experiment at a time: mkdir is atomic, and the lock holds the owner's pid
+mkdir -p "$results_root" || die "cannot create $results_root"
+lock=$results_root/.$name.lock
+if ! mkdir "$lock" 2>/dev/null; then
+  owner=$(cat "$lock/pid" 2>/dev/null)
+  if [[ -n $owner ]] && kill -0 "$owner" 2>/dev/null; then
+    die "experiment '$name' is already running (pid $owner)"
+  fi
+  # the previous run died without cleaning up; take its lock over
+  echo "note: removing a stale lock left by pid ${owner:-unknown}"
+  rm -rf "$lock"
+  mkdir "$lock" 2>/dev/null || die "experiment '$name' is already running"
+fi
+echo $$ >"$lock/pid"
+# pid of the running child (model call or evaluation), stopped too if this run is interrupted
+child=""
+trap 'rm -rf "$lock"' EXIT
+# stops `$1` and its own children (timeout -> model call, or synth-eval -> yosys/abc)
+stop_tree() {
+  local kid
+  for kid in $(pgrep -P "$1" 2>/dev/null); do stop_tree "$kid"; done
+  kill -TERM "$1" 2>/dev/null
+}
+trap '[[ -n $child ]] && stop_tree "$child"; exit 130' INT TERM
+
+# runs a command in the background and waits, so INT/TERM are handled at once, not after it ends
+run_child() {
+  "$@" &
+  child=$!
+  wait "$child"
+  local rc=$?
+  child=""
+  return "$rc"
+}
 
 # hashes of everything the experiment depends on; the budget lives in the constraints file
 freeze_state() {
@@ -116,7 +161,7 @@ evaluate() {
   n=$(( $(used) + 1 ))
   log=$out/eval-$n
   mkdir -p "$log"
-  "$here/synth-eval.sh" "$file" "$log" >"$log/report.txt" 2>&1
+  run_child "$here/synth-eval.sh" "$file" "$log" >"$log/report.txt" 2>&1
   line=$(grep -m1 '^EVAL ' "$log/report.txt")
   recipe=$(grep -m1 '^recipe: ' "$log/report.txt" | cut -d' ' -f2-)
   [[ -z $recipe ]] && recipe=$(sed 's/#.*//' "$file" | tr '\n' ' ' | tr -s ' ' | sed 's/^ //; s/ $//' | cut -c1-200)
@@ -179,8 +224,10 @@ while (( $(used) < budget )); do
   fi
   n=$(( $(used) + 1 ))
   echo "asking the model for recipe #$n (budget left: $remaining)"
-  raw=$(run_limited "$agent_timeout" "$agent" "$prompt" 2>"$out/agent-$n.err")
+  run_child run_limited "$agent_timeout" "$agent" "$prompt" >"$out/agent-$n.raw" 2>"$out/agent-$n.err"
   agent_rc=$?
+  raw=$(cat "$out/agent-$n.raw")
+  rm -f "$out/agent-$n.raw"
   calls=$((calls + 1))
   # the error log may echo the key back; keep only a redacted copy on disk
   redact <"$out/agent-$n.err" >"$out/agent-$n.err.tmp" && mv "$out/agent-$n.err.tmp" "$out/agent-$n.err"
@@ -240,10 +287,12 @@ rm -f "$out/ok.tsv"
   echo "| # | Source | Cells | Delay | Area | Recipe |"
   echo "|---|---|---|---|---|---|"
   awk -F'\t' '{ printf "| %s | %s | %s | %s | %s | `%s` |\n", $1, $2, $6, $8, $7, $3 }' "$out/pareto.tsv"
+  [[ -s $out/pareto.tsv ]] || printf '\nNo result was both equivalent and within max_delay=%s.\n' "$max_delay"
 } >"$out/report.md"
 
 echo
 echo "pareto front (cells vs delay):"
+[[ -s $out/pareto.tsv ]] || echo "  (empty: no result was both equivalent and within max_delay=$max_delay)"
 awk -F'\t' '{ printf "  #%-2s %-18s cells=%-4s delay=%-6s %s\n", $1, $2, $6, $8, $3 }' "$out/pareto.tsv"
 echo "evaluations used: $(used) of $budget; model calls this run: $calls"
 echo "report: ${out#"$here"/}/report.md"

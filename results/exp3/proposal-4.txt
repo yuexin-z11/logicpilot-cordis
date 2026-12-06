@@ -1,0 +1,2 @@
+RECIPE: dch; dc2; resub -K 8; rewrite -z; balance; map -a
+REASON: Combining dc2 with resub and a final rewrite -z should reduce cell count below the 275-cell feasible point while keeping delay under 30.

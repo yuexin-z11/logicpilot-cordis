@@ -46,17 +46,29 @@ or invented suggestion can't produce a wrong answer; at worst it wastes one slot
 
 ## Getting started
 
-You'll need Yosys (which includes ABC), and for the model proposals, the Cordis package with the
-course environment variables exported in your terminal. The API key is never stored in this repo.
+You'll need Yosys (which includes ABC). For the model proposals you also need the Cordis package
+with the course environment variables exported in your terminal; the API key is never stored in
+this repo. Everything else is plain bash and standard Unix tools, on Linux, WSL or macOS.
 
 ```bash
 # Linux / WSL
 sudo apt install yosys
 # macOS
 brew install yosys
+
+# check the setup (free, no model calls, about a minute)
+./test-synth.sh
 ```
 
-Evaluate one recipe:
+## Usage
+
+### synth-eval.sh: evaluate one recipe
+
+```bash
+./synth-eval.sh <recipe file> [output dir]     # synthesize, check equivalence, measure
+./synth-eval.sh --validate <recipe file>       # allowlist check only, no tools run
+./synth-eval.sh --check <netlist.blif>         # equivalence check of an existing mapped netlist
+```
 
 ```bash
 ./synth-eval.sh recipes/approved/area.abc
@@ -71,19 +83,40 @@ cells: 275   area: 462.50   delay: 29.40 (max 30, feasible: yes)
 EVAL status=OK equiv=PASS cells=275 area=462.50 delay=29.40 feasible=yes integrity=1
 ```
 
-Run a whole experiment (3 approved recipes plus up to 3 model proposals with the default budget):
+With an output dir, it also saves `mapped.blif`, `recipe.abc`, `abc.log` and `yosys-equiv.log`
+there.
+
+### run-experiment.sh: run a whole experiment
 
 ```bash
+./run-experiment.sh <experiment-name>
+```
+
+```bash
+# 3 approved recipes, then up to 3 model proposals with the default budget (3 model calls)
 ./run-experiment.sh exp1
 
 # see the prompt the model would get, without calling it
 SYNTH_DRY_RUN=1 ./run-experiment.sh exp1-dry
+
+# rerun the same name to resume; it spends nothing that was already spent
+./run-experiment.sh exp1
 ```
 
-Each experiment gets its own folder under `results/<name>/` with `frozen.txt` (input hashes),
-`ledger.tsv` (every evaluation), `pareto.tsv`, `report.md`, and one `eval-<n>/` folder per recipe
-holding the mapped netlist and tool logs. Rerunning the same name resumes it without spending more
-budget; if any frozen input changed, it refuses and asks for a new name.
+Experiment names may use letters, digits, `.`, `_` and `-`. If any frozen input changed since the
+experiment started, a rerun is refused and you have to pick a new name.
+
+### Settings
+
+| Variable | Used by | Default | Meaning |
+|---|---|---|---|
+| `SYNTH_CONSTRAINTS` | both | `design/constraints.txt` | constraints file to use |
+| `SYNTH_TIMEOUT` | synth-eval | `120` | seconds per Yosys or ABC run |
+| `SYNTH_APPROVED` | run-experiment | `recipes/approved/` | folder of approved recipes (`*.abc`) |
+| `SYNTH_RESULTS` | run-experiment | `results/` | where experiment folders go |
+| `SYNTH_DRY_RUN=1` | run-experiment | off | print the proposal prompt, make no model call |
+| `SYNTH_AGENT` | run-experiment | `cordis-agent` | command for the model call (tests use a fake) |
+| `SYNTH_AGENT_TIMEOUT` | run-experiment | `240` | seconds before a model call is stopped |
 
 ### Example run
 
@@ -116,30 +149,56 @@ EXPERIMENT name=t1 used=6 budget=6 calls=3 pareto=5
 Recipe #5 beat the approved area recipe on both objectives (270 cells at delay 29.2 vs 275 at
 29.4), so the approved one drops off the front.
 
-## Inputs
+## Supported inputs
 
-### Design and constraints
+### RTL
 
-`design/alu8.v` is an 8-bit ALU (add, sub, and, or, xor, signed less-than, shift left, shift
-right) with a zero flag. `design/constraints.txt` sets the rest:
+| Supported | Not supported |
+|---|---|
+| Verilog (`.v`) and SystemVerilog (`.sv`, read with `-sv`) | any other extension, binary files |
+| combinational logic: `assign`, `always @*`, `always_comb`, operators (`+ - * & \| ^ << >>`, comparisons, signed) | flip-flops and latches: rejected with `SEQUENTIAL_UNSUPPORTED` |
+| several modules, parameters, hierarchy (flattened under `top`) | designs Yosys can't parse (the Yosys error is shown) |
+| constant outputs (reported with delay `0.00`) | |
+| paths with spaces | |
+
+The design used here is `design/alu8.v`, an 8-bit ALU (add, sub, and, or, xor, signed
+less-than, shift left, shift right) with a zero flag. To try another design, point `rtl=` and
+`top=` at it in a constraints file.
+
+### Constraints file
+
+One `key=value` per line. Spaces around `=`, `#` comments and Windows (CRLF) line endings are
+fine. Relative paths are relative to the repo root.
 
 ```
-top=alu8
-rtl=design/alu8.v
-library=lib/tiny.genlib
-budget=6          # total evaluations per experiment, approved recipes included
-max_delay=30      # results slower than this are infeasible
+top=alu8                 # required: top module name (letters, digits, _)
+rtl=design/alu8.v        # required: .v or .sv file
+library=lib/tiny.genlib  # required: ABC genlib cell library
+max_delay=30             # required: results slower than this are infeasible
+budget=6                 # run-experiment only: total evaluations, approved recipes included
 ```
 
-`lib/tiny.genlib` is a small teaching cell library (INV, BUF, NAND2, NOR2, AND2, OR2, XOR2,
-XNOR2, AOI21, OAI21, MUX2) with an area per cell and a delay per pin, in ABC's genlib format.
-Delay is in the library's own units. `lib/cells.v` has a Verilog model of each cell so Yosys can
-check the mapped netlist against the RTL.
+A missing key is reported by name. `budget` must be at least the number of approved recipes and
+at most 50.
+
+### Cell library
+
+`lib/tiny.genlib` is a small teaching library in ABC's genlib format (`GATE name area function;
+PIN ...`): INV, BUF, NAND2, NOR2, AND2, OR2, XOR2, XNOR2, AOI21, OAI21, MUX2, plus constant cells.
+Delay is in the library's own units. `lib/cells.v` holds a Verilog model of each cell so Yosys can
+prove the mapped netlist equivalent to the RTL; a different library needs matching models there.
 
 ### Recipes
 
-A recipe is a list of ABC commands separated by `;` (comments with `#` are fine). The three
-approved ones:
+A recipe file is plain ASCII text: ABC commands separated by `;` or newlines, with optional `#`
+comments. Windows line endings and extra spaces are fine.
+
+```
+# area: deterministic choice-based rewriting, then area-oriented mapping
+dch; map -a
+```
+
+The three approved recipes:
 
 | Recipe | Commands | Aims for |
 |---|---|---|
@@ -147,62 +206,183 @@ approved ones:
 | `balanced.abc` | `balance; rewrite; refactor; balance; rewrite -z; refactor -z; balance; map` | the classic resyn2-style middle ground |
 | `delay.abc` | `dch; if -g; strash; dch; map` | lowest delay |
 
-Every recipe, approved or proposed, has to pass an allowlist before it runs:
+Every recipe, approved or proposed, has to pass an allowlist before any tool runs (approved ones
+are checked before an experiment spends anything):
 
-- Allowed: `strash`, `balance`, `rewrite`, `refactor`, `resub` (with `-z`, `-l`, `-K 4-16`,
-  `-N 1-3` where they apply), `dch`, `dch -f`, `dc2`, `fraig`, `ifraig`, `if -g`, `if -K 2-6`.
-- The last command must be a mapper: `map`, `map -a` or `amap`, and only there.
-- At most 20 commands and 300 characters.
-- Anything else is rejected before ABC starts, including `system`, `source`, `write_*`,
-  redirects and shell syntax.
+| Allowed | Notes |
+|---|---|
+| `strash`, `balance`, `balance -l` | AIG building and balancing |
+| `rewrite`, `refactor` (each with `-z`, `-l`, `-z -l`) | local AIG rewriting |
+| `resub`, `resub -z`, `resub -K 4-16`, `resub -K 4-16 -N 1-3`, `resub -z -K 4-16` | resubstitution |
+| `dch`, `dch -f`, `dc2`, `dc2 -l` | choice computation and heavier rewriting |
+| `fraig`, `ifraig` | functional reduction |
+| `if -g`, `if -K 2-6` | SOP balancing or LUT mapping (a `strash` is added after it) |
+| `map`, `map -a`, `amap` | standard-cell mapping; must be the last command and appear only there |
 
-The script always starts with `strash` and adds one after any `if`, so recipes don't have to
-worry about network types.
+Limits: at most 20 commands and 300 characters. Everything else is rejected before ABC starts,
+including `system`, `source`, `write_*`, `read_*`, redirects, shell syntax, wrong case and non-ASCII
+characters. The script always starts with `strash`.
+
+### Model replies
+
+The harness has to answer a proposal prompt with:
+
+```
+RECIPE: <commands separated by ;>
+REASON: <one sentence>
+```
+
+Markdown around the field names (`**RECIPE:**`, backticks) is tolerated. A reply without a
+`RECIPE:` line, a recipe that fails the allowlist, or a repeat of an earlier recipe still uses its
+slot and is logged as `INVALID_RECIPE` or `DUPLICATE`.
+
+## Outputs
+
+### synth-eval.sh
+
+Human-readable lines (`recipe:`, `abc:`, `equivalence:`, `cells:`), then one machine-readable last
+line:
+
+```
+EVAL status=<status> equiv=<PASS|FAIL|-> cells=<n> area=<x> delay=<x> feasible=<yes|no> integrity=<1|0>
+```
+
+| Status | Exit | Meaning |
+|---|---|---|
+| `OK` | 0 | both equivalence checks passed; cells, area and delay measured |
+| `VALID` | 0 | `--validate` only: the recipe passes the allowlist |
+| `NOT_EQUIVALENT` | 1 | at least one checker proved the netlist differs from the RTL |
+| `INVALID_RECIPE` | 2 | the recipe failed the allowlist (the reason is printed) |
+| `INPUT_ERROR` / `USAGE` | 2 | missing file, bad constraints, wrong extension, bad arguments |
+| `SEQUENTIAL_UNSUPPORTED` | 2 | the design has flip-flops or latches |
+| `TOOL_ERROR` | 3 | Yosys or ABC failed (for example a syntax error; the error is shown) |
+| `TIMEOUT` | 3 | a tool ran longer than `SYNTH_TIMEOUT` |
+
+`feasible=yes` means `delay <= max_delay`. `integrity=1` means the input files were unchanged
+after the run.
+
+### run-experiment.sh
+
+Each experiment gets a folder `results/<name>/`:
+
+| File | Format | Contents |
+|---|---|---|
+| `frozen.txt` | `sha256  path` per line | hashes of constraints, RTL, library, cell models, approved recipes and `synth-eval.sh` |
+| `ledger.tsv` | tab-separated, header row | one row per evaluation: `n source recipe status equiv cells area delay feasible` |
+| `pareto.tsv` | same columns, no header | equivalent, feasible, non-dominated rows, sorted by cells |
+| `report.md` | Markdown | the ledger and the Pareto front as tables |
+| `eval-<n>/` | folder | `report.txt`, `mapped.blif`, `recipe.abc`, `abc.log`, `yosys-equiv.log` |
+| `proposal-<n>.txt` / `.abc` | text | the model's reply (key redacted) and the recipe taken from it |
+| `agent-<n>.err` | text | the model call's error output, key redacted |
+
+`source` is `approved:<name>` or `model`. Besides the `synth-eval.sh` statuses, ledger rows can
+be `DUPLICATE` or `MODEL_ERROR`. The terminal output ends with:
+
+```
+EXPERIMENT name=<name> used=<n> budget=<n> calls=<n> pareto=<n>
+```
+
+Exit codes: `0` finished, `2` usage or input error (bad name, budget, approved recipe or changed
+frozen inputs), `3` a model call failed or the key is missing (results so far are kept; rerun to
+resume).
 
 ## Safeguards
 
-- **Frozen budget.** The budget, the RTL, the constraints, the library, the cell models, the
-  approved recipes and `synth-eval.sh` itself are hashed into `frozen.txt` when an experiment
-  starts. Every proposal uses one slot, even if it's invalid or a repeat, so the number of model
-  calls can never exceed `budget - approved recipes`. There's also a hard cap of 50.
+- **Frozen budget.** The budget and every input are hashed into `frozen.txt` when an experiment
+  starts. Every proposal uses one slot, even if it's invalid or a repeat, so model calls can never
+  exceed `budget - approved recipes`. There's also a hard cap of 50 evaluations.
 - **Two independent equivalence checks.** ABC's `cec` compares the mapped netlist with Yosys's
   generic netlist; Yosys proves a miter between the mapped netlist and the original RTL with SAT.
   A result only counts if both pass.
-- **Nothing written next to the inputs.** All tools run in a temp folder, and the inputs are
-  hashed before and after each evaluation.
+- **Nothing written next to the inputs.** All tools run on copies in a temp folder, and the inputs
+  are hashed before and after each evaluation.
 - **Hostile or broken proposals do nothing.** They're rejected by the allowlist and logged.
-- **Time limits** on every tool run (`SYNTH_TIMEOUT`, default 120 s) and on the model call
-  (`SYNTH_AGENT_TIMEOUT`, default 240 s).
-- **The course key is redacted** from anything printed or saved.
-
-Exit codes for `synth-eval.sh`: `0` equivalent, `1` not equivalent, `2` invalid recipe or input,
-`3` tool error or timeout. Its last line is machine-readable (`EVAL status=... cells=...`), and
-`run-experiment.sh` ends with `EXPERIMENT name=... used=... budget=... calls=... pareto=...`.
+- **One run per experiment.** A lock (`results/.<name>.lock`, holding the owner's pid) stops two
+  runs of the same experiment from racing; a lock left by a crashed run is detected and taken over.
+- **Clean interrupts.** Ctrl-C or a kill stops the running model call or Yosys/ABC run too, removes
+  the lock, and doesn't count the interrupted slot, so rerunning the name picks up where it left off.
+- **Time limits** on every tool run and on the model call.
+- **The course key is redacted** from everything printed or saved.
 
 ## Tests
 
 ```bash
-# 51 checks with a fake model: no real model calls, about 40 s
+# 82 checks with a fake model: no real model calls, about 1.5 minutes
 ./test-synth.sh
 ```
 
-They cover the approved recipes, the allowlist (shell commands, file writes, includes, mapper
-placement, length, option ranges), equivalence checking (a netlist with one flipped gate must fail
-both checkers), bad inputs, budget accounting, resume, frozen-input changes, duplicate, hostile,
-markdown, garbage, failing and slow model replies, key redaction, and that `design/`, `lib/` and
-`recipes/` are never modified.
+| Group | What's checked |
+|---|---|
+| approved recipes | all three are equivalent and both checkers agree |
+| recipe allowlist | shell commands, command substitution, file writes, `source`, redirects, mapper placement, missing mapper, empty, out-of-range options, 21 commands, spacing, comments, the `strash` after `if` |
+| equivalence checking | a mapped netlist passes `--check`; one flipped gate fails both checkers; a truncated netlist is never a pass |
+| inputs and constraints | missing files, missing constraints, bad top name, bad timeout, tight delay limit |
+| other designs and formats | another design in a folder with spaces, `.sv`, hierarchy and parameters, constant outputs, flip-flops and latches rejected, syntax errors and unknown tops reported, wrong extension, CRLF recipes and constraints, spaces around `=`, missing keys, non-ASCII and binary recipes, `--validate` |
+| experiments | budget spent exactly, ledger and call counts, Pareto front correct, resume spends nothing, changed inputs refused, budget limits, bad names, duplicate / hostile / markdown / garbage / failing / slow model replies, key redaction, no key, dry run, budget equal to approved recipes, nothing feasible, an invalid approved recipe stops before spending |
+| concurrency and interrupts | a second run of the same experiment is refused and the ledger stays clean; a stale lock is taken over; an experiment interrupted during a model call stops within seconds, leaves no processes or lock behind, doesn't count the interrupted slot, and resumes correctly |
+| integrity | `design/`, `lib/`, `recipes/` and `tests/` are untouched by the whole suite |
+
+Fixture designs live in `tests/fixtures/`, and `tests/fake-agent.sh` stands in for the model.
 
 ## The Cordis harness
 
-`cordis-harness/target.md` is the skill this project needs: read the results table, propose one
-new recipe from the allowed commands, and reply as `RECIPE / REASON`. The installed harness was
-built for the earlier simulate-and-explain version of this project (its history is in
-`cordis-harness/history/`). An evolution request for the recipe job was built correctly by the
-Cordis server (`history/v0.0.7-recipe-not-installed.md`), but it reused the version number of an
-earlier rolled-back v0.0.7, and the local installer activated that stale folder instead of the new
-bundle (proposal `20261205224339-0cb013f1`). The harness was rolled back to v0.0.6. Because the
-experiment prompt spells out the `RECIPE / REASON` format, v0.0.6 followed it anyway; replies
-without a `RECIPE:` line would simply use up their slot.
+The Cordis harness is the model's instruction file (`SKILL.md`). Cordis installs and signs it
+outside the repo (`~/.local/share/cogentive/cordis/`), so the repo keeps copies in
+`cordis-harness/`:
+
+| File | What it is |
+|---|---|
+| `SKILL.md`, `apm.yml` | the installed harness, v0.0.9 (byte-identical to the live copy) |
+| `target.md` | the skill this project aims for: read the results table, propose one allowed recipe, reply as `RECIPE / REASON` |
+| `history/v0.0.1.md` ... `v0.0.6.md` | earlier versions (v0.0.1-v0.0.6 were built for the simulation version of the project) |
+| `history/v0.0.7.md` | the first recipe-aware version (proposal `20261205233851-5150e611`), used for exp2 |
+| `history/v0.0.8.md` | automatic proposal from exp2 (`20261206164717-fb46805a`): adds "no duplicate recipes" and "prefer a new Pareto point"; used for exp3 |
+| `history/v0.0.9.md` | automatic proposal from exp3 (`20261206170458-90bd8dca`): keeps parameters inside their ranges, proposes only while budget remains |
+| `history/v0.0.9-9c4eb73c-not-installed.md` | a second exp3 proposal also numbered 0.0.9; the installer kept the existing 0.0.9 folder, so it never ran |
+| `history/v0.0.7-stale-simulation.md` | an earlier automatic 0.0.7 that learned a test answer from the simulation project (rolled back) |
+| `history/v0.0.7-recipe-not-installed.md`, `v0.0.7-auto-exp1-not-installed.md` | versions the server built but the local installer never unpacked (see below) |
+| `history/target-simulation.md` | the target for the earlier simulation version |
+
+v0.0.7 to v0.0.9 keep the old judging rules and add the recipe job: use only the given results table and
+the allowed commands, end with `map`, `map -a` or `amap`, reply only as `RECIPE / REASON`, and
+never invent data.
+
+### What each version does
+
+Versions v0.0.1-v0.0.6 were built for the earlier simulation project (judge Verilog test output);
+v0.0.7-v0.0.9 add the recipe job for this project and keep the old judging rules, so one harness
+can do both.
+
+| Version | Job | What it does / what changed | Came from | Used for |
+|---|---|---|---|---|
+| v0.0.1 | simulation | checksum the inputs, compile with iverilog, simulate with vvp, report PASS/FAIL (6 steps) | first prompt | simulation project |
+| v0.0.2 | simulation | also checks both files exist first and stops if compilation fails | evolution proposal | simulation project |
+| v0.0.3 | simulation | temp folder, sha256, one model call to explain the bug, never invent output | evolution proposal | simulation project |
+| v0.0.4 | simulation | runs the tools "via execFile, with no shell"; still assumes the model can run tools, which it can't | evolution proposal | simulation project |
+| v0.0.5 | simulation | explain-only: never run tools, judge only the given output, reply `VERDICT / LINE / FIX / EXPLANATION` | short targeted request | - |
+| v0.0.6 | simulation | never contradict the script's verdict, decide only when none is given, `LINE 0` when the module isn't at fault | short targeted request | simulation round 6, synthesis **exp1** |
+| v0.0.7-stale-simulation | simulation | automatic proposal whose new rule used the adder test bug as its example (a leaked answer) | automatic proposal | rolled back |
+| v0.0.7 | both | adds the recipe job: use only the results table and allowed commands, end with `map`, `map -a` or `amap`, reply `RECIPE / REASON` | targeted request (installed on the third try, see below) | **exp2** |
+| v0.0.8 | both | don't repeat a recipe already in the table; prefer a recipe that adds a new Pareto point | automatic proposal from exp2 | **exp3** |
+| v0.0.9 | both | keep parameters inside their allowed ranges; propose only while budget remains; the script does all evaluating | automatic proposal from exp3 | next run (installed) |
+
+How the recipe versions did in the experiments (3 model proposals per run):
+
+| | exp1 (v0.0.6) | exp2 (v0.0.7) | exp3 (v0.0.8) |
+|---|---|---|---|
+| valid proposals | 3 of 3 | 3 of 3 | 3 of 3 |
+| proposals on the Pareto front | 3 | 0 | 1 |
+| approved recipe knocked off the front | area | none | balanced |
+
+**Installer bug and workaround.** After a rollback, the server numbers the next version from the
+installed one, so it reused 0.0.7. The local installer (`lib/evolution-client.mjs`, line 404) only
+unpacks a release if no folder with that version exists, then activates that folder anyway, so two
+correct recipe versions were silently replaced by the stale rolled-back 0.0.7 (proposals
+`20261205224339-0cb013f1` and `20261205230021-7da819b8`). Renaming the stale folder to
+`releases/0.0.7-stale-simulation` (no Cordis code changed) let the third request install properly.
+
+After any real run, check `cordis-evolution status` and compare the installed `SKILL.md` with
+`cordis-harness/SKILL.md`.
 
 ## Results
 
@@ -238,6 +418,51 @@ Pareto front (full report: `results/exp1/report.md`):
   with area-oriented `dc2` and `map -a`, then tried small variations.
 - Its stated reasons weren't always right: #5 and #6 were meant to "trim cells" but actually
   added cells while lowering delay. The measured numbers, not the reasons, decide the front.
+
+### Experiment exp2 (real model, harness v0.0.7, budget 6)
+
+All three proposals were valid and equivalent, but none reached the Pareto front: the model kept
+stacking another `if -g; strash; dch` round onto the delay recipe, and each round added cells
+without beating the existing delays. All three are dominated by the approved balanced recipe
+(304 cells, delay 22.6). Full report: `results/exp2/report.md`.
+
+| # | Source | Recipe | Cells | Delay | Pareto |
+|---|---|---|---|---|---|
+| 4 | model | `dch; if -g; strash; dch; if -g; strash; dch; map -a` | 312 | 24.4 | no (beaten by #2) |
+| 5 | model | same with one more `if -g; strash; dch` round | 323 | 23.4 | no (beaten by #2) |
+| 6 | model | same with two more rounds | 334 | 23.2 | no (beaten by #2) |
+
+### Experiment exp3 (real model, harness v0.0.8, budget 6)
+
+v0.0.8 tells the model not to repeat recipes and to aim for a new Pareto point. The proposals were
+more varied this time (`dc2`, `resub`, `rewrite -z` instead of stacking one pattern), and one of
+them reached the front. Full report: `results/exp3/report.md`.
+
+| # | Source | Recipe | Cells | Delay | Feasible | Pareto |
+|---|---|---|---|---|---|---|
+| 4 | model | `dch; dc2; resub -K 8; rewrite -z; balance; map -a` | 275 | 35.0 | no (over 30) | no |
+| 5 | model | `dch; dc2; resub -K 8; rewrite -z; balance; map` | 295 | 21.6 | yes | yes, beats approved balanced (304, 22.6) |
+| 6 | model | `dch; dc2; resub -K 8; rewrite -z; balance; if -g; map -a` | 318 | 27.6 | yes | no (beaten by #5) |
+
+- #4 matched the area recipe's cell count but broke the delay limit, so the frozen constraint
+  kept it out of the front.
+- #5 reused #4's structure with `map` instead of `map -a`, as its reason said, and beat the
+  approved balanced recipe on both objectives.
+- #6's reason ("reduce delay below 21.60") was wrong: delay went up to 27.6.
+
+### Comparing the runs
+
+| | exp1 (v0.0.6) | exp2 (v0.0.7) | exp3 (v0.0.8) |
+|---|---|---|---|
+| valid proposals | 3 of 3 | 3 of 3 | 3 of 3 |
+| feasible proposals | 3 | 3 | 2 |
+| proposals on the Pareto front | 3 | 0 | 1 |
+| front size | 5 | 3 | 3 |
+| approved recipes knocked off the front | area | none | balanced |
+
+Three runs of three proposals are too few to say one harness version is better; the model's
+choices vary between runs. What both runs show is that the checks hold: every proposal was
+verified and measured, and a weak proposal costs one slot but never changes a correct result.
 
 ## Background
 

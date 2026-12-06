@@ -1,0 +1,2 @@
+RECIPE: dch; if -g; strash; dch; if -g; strash; dch; map -a
+REASON: Stacking a second if -g/dch round on the best-delay recipe (19.60) should push delay lower while map -a keeps cell count near the 275-cell point.

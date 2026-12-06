@@ -1,0 +1,7 @@
+n	source	recipe	status	equiv	cells	area	delay	feasible
+1	approved:area	dch; map -a	OK	PASS	275	462.50	29.40	yes
+2	approved:balanced	balance; rewrite; refactor; balance; rewrite -z; refactor -z; balance; map	OK	PASS	304	519.00	22.60	yes
+3	approved:delay	dch; if -g; strash; dch; map	OK	PASS	314	529.00	19.60	yes
+4	model	dch; dc2; resub -K 8; rewrite -z; balance; map -a	OK	PASS	275	462.00	35.00	no
+5	model	dch; dc2; resub -K 8; rewrite -z; balance; map	OK	PASS	295	507.50	21.60	yes
+6	model	dch; dc2; resub -K 8; rewrite -z; balance; if -g; map -a	OK	PASS	318	504.00	27.60	yes

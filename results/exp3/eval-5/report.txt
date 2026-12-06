@@ -1,0 +1,6 @@
+=== synth-eval: alu8 ===
+recipe: dch; dc2; resub -K 8; rewrite -z; balance; map
+abc:    strash; dch; dc2; resub -K 8; rewrite -z; balance; map
+equivalence: abc_cec=PASS yosys_sat=PASS
+cells: 295   area: 507.50   delay: 21.60 (max 30, feasible: yes)
+EVAL status=OK equiv=PASS cells=295 area=507.50 delay=21.60 feasible=yes integrity=1

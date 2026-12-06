@@ -1,0 +1,4 @@
+ABC command line: "read_genlib lib.genlib; read_blif gold.blif; strash; dch; dc2; resub -K 8; rewrite -z; balance; if -g; strash; map -a; print_stats; write_blif mapped.blif; cec gold.blif".
+
+[1;37malu8                          :[0m i/o =   19/    9  lat =    0  nd =   318  edge =    658  area =504.00  delay =27.60  lev = 21
+Networks are equivalent.  Time =     0.01 sec

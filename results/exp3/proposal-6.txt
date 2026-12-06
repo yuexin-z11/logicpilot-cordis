@@ -1,0 +1,2 @@
+RECIPE: dch; dc2; resub -K 8; rewrite -z; balance; if -g; map -a
+REASON: Adding an if -g pass after the recipe-5 flow could reduce delay below 21.60 while keeping cells near 295, yielding a new Pareto point.

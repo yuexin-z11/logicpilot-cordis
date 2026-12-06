@@ -1,0 +1,2 @@
+RECIPE: dch; dc2; resub -K 8; rewrite -z; balance; map
+REASON: It keeps the low-cell structure of recipe 4 but uses plain map instead of map -a, which may cut delay below the 30 constraint while staying near 275 cells, adding a new Pareto point.

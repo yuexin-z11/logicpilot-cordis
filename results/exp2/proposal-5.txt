@@ -1,0 +1,2 @@
+RECIPE: dch; if -g; strash; dch; if -g; strash; dch; if -g; strash; dch; map -a
+REASON: Extending the best feasible area recipe (n=4, cells=312) with one more if -g; strash; dch round may reduce cells further while keeping delay under 30.

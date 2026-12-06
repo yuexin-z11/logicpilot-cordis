@@ -16,3 +16,5 @@ desktop.ini
 # yosys/abc scratch output
 *.blif.tmp
 abc.history
+# experiment locks (only exist while a run is active)
+results/.*.lock/
