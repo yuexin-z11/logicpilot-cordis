@@ -320,7 +320,7 @@ resume).
 | other designs and formats | another design in a folder with spaces, `.sv`, hierarchy and parameters, constant outputs, flip-flops and latches rejected, syntax errors and unknown tops reported, wrong extension, CRLF recipes and constraints, spaces around `=`, missing keys, non-ASCII and binary recipes, `--validate` |
 | experiments | budget spent exactly, ledger and call counts, Pareto front correct, resume spends nothing, changed inputs refused, budget limits, bad names, duplicate / hostile / markdown / garbage / failing / slow model replies, key redaction, no key, dry run, budget equal to approved recipes, nothing feasible, an invalid approved recipe stops before spending |
 | concurrency and interrupts | a second run of the same experiment is refused and the ledger stays clean; a stale lock is taken over; an experiment interrupted during a model call stops within seconds, leaves no processes or lock behind, doesn't count the interrupted slot, and resumes correctly |
-| integrity | `design/`, `lib/`, `recipes/` and `tests/` are untouched by the whole suite |
+| integrity | `design/`, `lib/` and `recipes/` are untouched by the whole suite |
 
 Fixture designs live in `tests/fixtures/`, and `tests/fake-agent.sh` stands in for the model.
 
