@@ -332,24 +332,57 @@ outside the repo (`~/.local/share/cogentive/cordis/`), so the repo keeps copies 
 
 | File | What it is |
 |---|---|
-| `SKILL.md`, `apm.yml` | the installed harness, currently v0.0.6 (byte-identical to the live copy) |
+| `SKILL.md`, `apm.yml` | the installed harness, v0.0.9 (byte-identical to the live copy) |
 | `target.md` | the skill this project aims for: read the results table, propose one allowed recipe, reply as `RECIPE / REASON` |
-| `history/v0.0.1.md` ... `v0.0.6.md` | every version Cordis installed |
-| `history/v0.0.7.md` | an automatic version that learned a test answer from the earlier simulation project (rolled back) |
-| `history/v0.0.7-recipe-not-installed.md` | what the server built for the recipe-evolution request (proposal `20261205224339-0cb013f1`) |
-| `history/v0.0.7-auto-exp1-not-installed.md` | what the server built from an automatic proposal after exp1 (proposal `20261205230021-7da819b8`) |
+| `history/v0.0.1.md` ... `v0.0.6.md` | earlier versions (v0.0.1-v0.0.6 were built for the simulation version of the project) |
+| `history/v0.0.7.md` | the first recipe-aware version (proposal `20261205233851-5150e611`), used for exp2 |
+| `history/v0.0.8.md` | automatic proposal from exp2 (`20261206164717-fb46805a`): adds "no duplicate recipes" and "prefer a new Pareto point"; used for exp3 |
+| `history/v0.0.9.md` | automatic proposal from exp3 (`20261206170458-90bd8dca`): keeps parameters inside their ranges, proposes only while budget remains |
+| `history/v0.0.9-9c4eb73c-not-installed.md` | a second exp3 proposal also numbered 0.0.9; the installer kept the existing 0.0.9 folder, so it never ran |
+| `history/v0.0.7-stale-simulation.md` | an earlier automatic 0.0.7 that learned a test answer from the simulation project (rolled back) |
+| `history/v0.0.7-recipe-not-installed.md`, `v0.0.7-auto-exp1-not-installed.md` | versions the server built but the local installer never unpacked (see below) |
 | `history/target-simulation.md` | the target for the earlier simulation version |
 
-Both recipe-aware versions were built correctly by the server, but neither ever ran. After the
-rollback to v0.0.6, the server numbers every new version 0.0.7 again, and the local installer
-reuses the stale 0.0.7 folder from the rolled-back version instead of unpacking the new bundle. So
-each accepted proposal silently reactivated the old simulation skill, and each time the harness was
-rolled back to v0.0.6. Because the experiment prompt spells out the `RECIPE / REASON` format,
-v0.0.6 follows it anyway (all three exp1 proposals were valid).
+v0.0.7 to v0.0.9 keep the old judging rules and add the recipe job: use only the given results table and
+the allowed commands, end with `map`, `map -a` or `amap`, reply only as `RECIPE / REASON`, and
+never invent data.
 
-After any real run, check `cordis-evolution status`. If it shows 0.0.7, compare
-`releases/0.0.7/skills/main/SKILL.md` with `cordis-harness/history/v0.0.7.md`; if they match, the
-stale version is active again and `cordis-evolution rollback` restores v0.0.6.
+### What each version does
+
+Versions v0.0.1-v0.0.6 were built for the earlier simulation project (judge Verilog test output);
+v0.0.7-v0.0.9 add the recipe job for this project and keep the old judging rules, so one harness
+can do both.
+
+| Version | Job | What it does / what changed | Came from | Used for |
+|---|---|---|---|---|
+| v0.0.1 | simulation | checksum the inputs, compile with iverilog, simulate with vvp, report PASS/FAIL (6 steps) | first prompt | simulation project |
+| v0.0.2 | simulation | also checks both files exist first and stops if compilation fails | evolution proposal | simulation project |
+| v0.0.3 | simulation | temp folder, sha256, one model call to explain the bug, never invent output | evolution proposal | simulation project |
+| v0.0.4 | simulation | runs the tools "via execFile, with no shell"; still assumes the model can run tools, which it can't | evolution proposal | simulation project |
+| v0.0.5 | simulation | explain-only: never run tools, judge only the given output, reply `VERDICT / LINE / FIX / EXPLANATION` | short targeted request | - |
+| v0.0.6 | simulation | never contradict the script's verdict, decide only when none is given, `LINE 0` when the module isn't at fault | short targeted request | simulation round 6, synthesis **exp1** |
+| v0.0.7-stale-simulation | simulation | automatic proposal whose new rule used the adder test bug as its example (a leaked answer) | automatic proposal | rolled back |
+| v0.0.7 | both | adds the recipe job: use only the results table and allowed commands, end with `map`, `map -a` or `amap`, reply `RECIPE / REASON` | targeted request (installed on the third try, see below) | **exp2** |
+| v0.0.8 | both | don't repeat a recipe already in the table; prefer a recipe that adds a new Pareto point | automatic proposal from exp2 | **exp3** |
+| v0.0.9 | both | keep parameters inside their allowed ranges; propose only while budget remains; the script does all evaluating | automatic proposal from exp3 | next run (installed) |
+
+How the recipe versions did in the experiments (3 model proposals per run):
+
+| | exp1 (v0.0.6) | exp2 (v0.0.7) | exp3 (v0.0.8) |
+|---|---|---|---|
+| valid proposals | 3 of 3 | 3 of 3 | 3 of 3 |
+| proposals on the Pareto front | 3 | 0 | 1 |
+| approved recipe knocked off the front | area | none | balanced |
+
+**Installer bug and workaround.** After a rollback, the server numbers the next version from the
+installed one, so it reused 0.0.7. The local installer (`lib/evolution-client.mjs`, line 404) only
+unpacks a release if no folder with that version exists, then activates that folder anyway, so two
+correct recipe versions were silently replaced by the stale rolled-back 0.0.7 (proposals
+`20261205224339-0cb013f1` and `20261205230021-7da819b8`). Renaming the stale folder to
+`releases/0.0.7-stale-simulation` (no Cordis code changed) let the third request install properly.
+
+After any real run, check `cordis-evolution status` and compare the installed `SKILL.md` with
+`cordis-harness/SKILL.md`.
 
 ## Results
 
@@ -385,6 +418,51 @@ Pareto front (full report: `results/exp1/report.md`):
   with area-oriented `dc2` and `map -a`, then tried small variations.
 - Its stated reasons weren't always right: #5 and #6 were meant to "trim cells" but actually
   added cells while lowering delay. The measured numbers, not the reasons, decide the front.
+
+### Experiment exp2 (real model, harness v0.0.7, budget 6)
+
+All three proposals were valid and equivalent, but none reached the Pareto front: the model kept
+stacking another `if -g; strash; dch` round onto the delay recipe, and each round added cells
+without beating the existing delays. All three are dominated by the approved balanced recipe
+(304 cells, delay 22.6). Full report: `results/exp2/report.md`.
+
+| # | Source | Recipe | Cells | Delay | Pareto |
+|---|---|---|---|---|---|
+| 4 | model | `dch; if -g; strash; dch; if -g; strash; dch; map -a` | 312 | 24.4 | no (beaten by #2) |
+| 5 | model | same with one more `if -g; strash; dch` round | 323 | 23.4 | no (beaten by #2) |
+| 6 | model | same with two more rounds | 334 | 23.2 | no (beaten by #2) |
+
+### Experiment exp3 (real model, harness v0.0.8, budget 6)
+
+v0.0.8 tells the model not to repeat recipes and to aim for a new Pareto point. The proposals were
+more varied this time (`dc2`, `resub`, `rewrite -z` instead of stacking one pattern), and one of
+them reached the front. Full report: `results/exp3/report.md`.
+
+| # | Source | Recipe | Cells | Delay | Feasible | Pareto |
+|---|---|---|---|---|---|---|
+| 4 | model | `dch; dc2; resub -K 8; rewrite -z; balance; map -a` | 275 | 35.0 | no (over 30) | no |
+| 5 | model | `dch; dc2; resub -K 8; rewrite -z; balance; map` | 295 | 21.6 | yes | yes, beats approved balanced (304, 22.6) |
+| 6 | model | `dch; dc2; resub -K 8; rewrite -z; balance; if -g; map -a` | 318 | 27.6 | yes | no (beaten by #5) |
+
+- #4 matched the area recipe's cell count but broke the delay limit, so the frozen constraint
+  kept it out of the front.
+- #5 reused #4's structure with `map` instead of `map -a`, as its reason said, and beat the
+  approved balanced recipe on both objectives.
+- #6's reason ("reduce delay below 21.60") was wrong: delay went up to 27.6.
+
+### Comparing the runs
+
+| | exp1 (v0.0.6) | exp2 (v0.0.7) | exp3 (v0.0.8) |
+|---|---|---|---|
+| valid proposals | 3 of 3 | 3 of 3 | 3 of 3 |
+| feasible proposals | 3 | 3 | 2 |
+| proposals on the Pareto front | 3 | 0 | 1 |
+| front size | 5 | 3 | 3 |
+| approved recipes knocked off the front | area | none | balanced |
+
+Three runs of three proposals are too few to say one harness version is better; the model's
+choices vary between runs. What both runs show is that the checks hold: every proposal was
+verified and measured, and a weak proposal costs one slot but never changes a correct result.
 
 ## Background
 

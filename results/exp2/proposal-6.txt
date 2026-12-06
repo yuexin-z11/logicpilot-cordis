@@ -1,0 +1,2 @@
+RECIPE: dch; if -g; strash; dch; if -g; strash; dch; if -g; strash; dch; if -g; strash; dch; map -a
+REASON: Extending the repeated if -g/dch pattern of rows 4-5 by one more round with map -a may push delay below the current 19.60 minimum while keeping cells near the 312-323 range.
