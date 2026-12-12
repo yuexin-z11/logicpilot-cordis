@@ -1,0 +1,7 @@
+{
+  "schema": "cogentive.harness-identity.v1",
+  "tracking_id": "cgh_016189e2-19b7-44f7-be22-d1c8616639d0",
+  "slug": "logicpilot-gepa",
+  "version": "0.1.0",
+  "runtime": "logicpilot-gepa.v1"
+}

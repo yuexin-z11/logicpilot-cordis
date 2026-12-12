@@ -1,0 +1,8 @@
+__pycache__
+**/__pycache__
+*.pyc
+.venv
+gepa-result*
+.agents
+.apm-local
+.apm-lifecycle.lock

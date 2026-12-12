@@ -1,0 +1,14 @@
+{
+  "train": [
+    {"id":"add-select","top":"add_select","sources":["add-select.v"],"testbench":"testbench.v","testbench_top":"testbench"},
+    {"id":"majority","top":"majority","sources":["majority.v"]}
+  ],
+  "validation": [
+    {"id":"barrel","top":"barrel","sources":["barrel.v"]},
+    {"id":"priority","top":"priority_encode","sources":["priority.v"]}
+  ],
+  "heldout": [
+    {"id":"parity-mux","top":"parity_mux","sources":["parity-mux.v"]},
+    {"id":"compare","top":"sat_compare","sources":["compare.v"]}
+  ]
+}

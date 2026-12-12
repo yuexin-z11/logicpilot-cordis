@@ -1,0 +1,16 @@
+name: logicpilot-gepa
+version: 0.1.0
+description: Bounded combinational logic synthesis and Icarus simulation with GEPA recipe search.
+author: Cogentive Inc.
+targets:
+  - codex
+dependencies:
+  apm: []
+  mcp: []
+includes: auto
+scripts:
+  smoke: cordis-node src/cordis.mjs smoke
+  baseline: cordis-node src/cordis.mjs baseline
+  simulate: cordis-node src/cordis.mjs simulate
+  mcp: python3 -B -m logicpilot.cli mcp
+  optimize: python3 -B -m logicpilot.optimize
