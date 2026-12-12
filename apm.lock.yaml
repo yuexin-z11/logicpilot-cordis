@@ -1,0 +1,26 @@
+lockfile_version: '1'
+dependencies: []
+deployments:
+- kind: project-relative
+  target: codex
+  value: .agents/skills/logicpilot-gepa
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/logicpilot-gepa/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:687868d66974b68a278274d00235d79600866be40b6c65b177b3786074aaede5
+local_deployed_files:
+- .agents/skills/logicpilot-gepa
+- .agents/skills/logicpilot-gepa/SKILL.md
+local_deployed_file_hashes:
+  .agents/skills/logicpilot-gepa/SKILL.md: sha256:687868d66974b68a278274d00235d79600866be40b6c65b177b3786074aaede5

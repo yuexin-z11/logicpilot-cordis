@@ -3,6 +3,21 @@
 # local env files that could hold the key
 .env
 *.env
+# local reference copies (papers, course quick starts, original starter zip)
+docs/reference/
+# python and tool environments
+__pycache__/
+*.pyc
+.venv/
+venv/
+# gepa runs and apm deployments
+gepa-result*/
+demo-gepa/
+.agents/
+.apm-local/
+.apm-lifecycle.lock
+# downloaded benchmark circuits (fetched by scripts/fetch-epfl.sh)
+benchmarks/epfl/
 # simulator build output
 *.out
 *.vcd
@@ -16,5 +31,7 @@ desktop.ini
 # yosys/abc scratch output
 *.blif.tmp
 abc.history
-# experiment locks (only exist while a run is active)
-results/.*.lock/
+# v1 experiment locks (only exist while a run is active)
+archive/v1-bash/results/.*.lock/
+# third-party comparator checkouts and builds (scripts/build-flowtune.sh)
+third_party/

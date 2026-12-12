@@ -1,0 +1,193 @@
+# LogicPilot benchmark plan
+
+Goal: a recipe-search harness that, under a fair and frozen evaluation, beats the published
+recipe-search tools it is compared with (FlowTune and BOiLS), and proves that every result it
+reports is functionally equivalent to the input design.
+
+This document records what each comparator really does (read from its code, not only its
+paper), what was verified on this machine, why paper numbers cannot be reused, and the protocol
+and roadmap the project builds on.
+
+## 1. The three starting points
+
+| | LogicPilot GEPA 0.1.0 (starter) | BOiLS (Huawei, DATE 2022) | FlowTune (Utah, TCAD 2022) |
+|---|---|---|---|
+| Search method | GEPA candidate loop; offline mode replays 5 fixed proposals, live mode asks a model (at most 5 calls) | Gaussian process with a sub-sequence string kernel, expected improvement, trust-region local search | multi-stage UCB1 multi-armed bandit, built into ABC as the `ftune` command |
+| What is optimised | one recipe shared by all designs (train / validation / sealed holdout) | one sequence per circuit | one flow per circuit (per stage) |
+| Operations | 8: `balance rewrite rewrite -z refactor refactor -z resub dc2 dch` | 11 (`extended`): `rewrite rewrite -z refactor refactor -z resub resub -z balance fraig &sopb &blut &dsdb` | 6 by default: `rewrite rewrite -z refactor refactor -z "resub -K 8" dc2` (custom set via `-C`) |
+| Recipe length | 1 to 10 | 20 | `-r` repeats x 6 operations (12 to 24 typical) |
+| Mapper / metric | `if -K 4`; LUT count and LUT depth | `if -K 6` in the paper (`-K 4` in the README example); LUT count and levels | LUT target `t=4` scores after `ifraig; scorr; dc2; dch -f; if -K 6; mfs2; lutpack -S 1`, so its LUT numbers include extra post-mapping work |
+| Objective | `1 / (1 + luts + 2 * depth)`, averaged over designs | QoR = luts/luts(resyn2) + levels/levels(resyn2), minimised | one metric per run (nodes, levels, LUTs, delay, area, clauses) |
+| Budget | 28 evaluations in total | 200 per circuit (20 random initial), 5 seeds | arms x samples x iterations x stages (paper: 60 iterations, 5 stage/iteration splits) |
+| Benchmarks | 6 tiny Verilog circuits (7 to 56 LUTs) | EPFL arithmetic (10 circuits) | VTR: bfly, dscg, fir, ode, or1200, syn2 (sequential, with latches) |
+| Equivalence check | ABC `cec` and Yosys SAT miter, both required | none | none |
+| Stack | Python 3.12 standard library + `gepa==0.1.4` | Python 3.7, torch 1.7 + CUDA 11, gpytorch, `abc_py` | patched ABC built with cmake + OpenMP |
+
+Source locations: BOiLS `core/action_space.py`, `core/utils/build_in_seq/main.py` (resyn2),
+`core/sessions/utils.py`; FlowTune `src/src/base/abc/abcBayestune.cpp` (`default_options`,
+`abc_stats_commmands`, `bayes_flow_tune`).
+
+## 2. Verified on this machine (2026-12-11)
+
+Environment: WSL2 Linux, 20 cores, 15 GB RAM, Yosys 0.52, `yosys-abc` from Yosys 0.52,
+Icarus Verilog, Python 3.14.
+
+| Check | Result |
+|---|---|
+| starter `smoke` and `baseline` | pass; all three baselines give 8 LUTs, depth 3, both proofs pass |
+| starter unit tests (`tests/test_logicpilot.py`) | 7 / 7 pass (with `gepa==0.1.4` in a venv) |
+| starter offline GEPA run | reproduces `VERIFICATION.md` exactly: validation 0.043651 -> 0.049359, holdout gate fails, 3.4 s |
+| archived v1 bash harness (`archive/v1-bash/test-synth.sh`) | 82 / 82 checks pass from the archive folder |
+| BOiLS README sanity check (`sqrt`, `balance; rewrite -z; if -K 6`) | expects `nd = 4005`; this ABC gives `nd = 4572` (same `lev = 1023`) |
+| EPFL fetch (`scripts/fetch-epfl.sh`) | 20 circuits at a pinned commit, all sha256 match |
+| FlowTune build (`scripts/build-flowtune.sh`, commit `19d95ed`) | builds in about 1.5 min on 20 cores; needs `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` for cmake 4 and `ABC_USE_NO_READLINE=1` |
+| FlowTune smoke run (`ftune -d adder.aig -r 1 -t 4 -p 1 -i 2 -s 2`) | best flow 243 LUTs / 51 levels; replaying that flow through `yosys-abc` gives 243 / 51 with plain `if -K 6` and with FlowTune's own post-processing; `resyn2` gives 257 / 51 |
+
+The `sqrt` mismatch shows the ABC version changes the numbers, so paper results cannot be
+compared with ours. Every comparator has to run through the same evaluator.
+
+Cost of one evaluation on the EPFL suite (`resyn2; if -K 6`), and of one ABC `cec` proof:
+
+| Design | AIG ANDs | 6-LUTs | Levels | Eval (s) | CEC (s) |
+|---|---:|---:|---:|---:|---:|
+| adder | 1020 | 257 | 51 | 0.1 | 0.1 |
+| bar | 3336 | 512 | 4 | 0.1 | 0.3 |
+| div | 57247 | 9924 | 858 | 1.9 | 47.7 |
+| hyp | 214335 | 44333 | 4191 | 23.7 | 259.3 |
+| log2 | 32060 | 8063 | 71 | 2.2 | 16.1 |
+| max | 2865 | 777 | 41 | 0.1 | 0.2 |
+| multiplier | 27062 | 5917 | 53 | 1.5 | 3.0 |
+| sin | 5416 | 1454 | 36 | 0.3 | 1.4 |
+| sqrt | 24618 | 4620 | 1005 | 1.4 | 2.3 |
+| square | 18484 | 3950 | 50 | 1.2 | 4.4 |
+| arbiter | 11839 | 2722 | 18 | 0.3 | 0.2 |
+| cavlc | 693 | 121 | 4 | 0.1 | 0.1 |
+| ctrl | 174 | 29 | 2 | 0.0 | 0.0 |
+| dec | 304 | 287 | 2 | 0.0 | 0.0 |
+| i2c | 1342 | 322 | 4 | 0.1 | 0.1 |
+| int2float | 260 | 48 | 3 | 0.1 | 0.0 |
+| mem_ctrl | 46836 | 11772 | 25 | 1.6 | 6.8 |
+| priority | 978 | 182 | 27 | 0.1 | 0.1 |
+| router | 257 | 84 | 5 | 0.0 | 0.0 |
+| voter | 13758 | 1785 | 13 | 0.7 | 2.4 |
+
+All 20 proofs reported `Networks are equivalent`. Without `hyp`, one 10-step `resyn2`
+evaluation averages about 0.6 s; 20-step recipes cost roughly twice that. So 200 evaluations take
+about 2 to 4 minutes per design, method and seed, and 19 designs x 5 seeds x 4 methods is about
+13 to 26 CPU-hours, or 1 to 2 hours on 20 cores. `hyp` alone is about 80 minutes per run and
+belongs in a separate large tier.
+
+FlowTune's flows are written to `<design>.script` and can be replayed exactly. Note that
+`ftune` shells out to `abc -c`, so its build folder must come first on `PATH`, and it writes
+temporary files into the current folder, so each run needs its own working folder.
+
+Not yet verified: running original BOiLS (HEBO commit `7763614`; needs the old Python 3.7 /
+torch 1.7 / CUDA stack and `abc_py`, best in a pinned container).
+
+## 3. Fair comparison protocol
+
+1. **Frozen evaluator.** One ABC binary (`yosys-abc`, Yosys 0.52), one input file per design
+   (pinned by sha256), one command template:
+   `read <design>.aig; strash; <recipe>; if -K 6; print_stats` (`-K 4` as a secondary
+   setting). Every method only emits recipes; LogicPilot measures them all.
+2. **Native search, shared measurement.** FlowTune and BOiLS run their own search; every
+   recipe they evaluate is replayed through the frozen evaluator and counted. FlowTune's
+   `mfs2; lutpack` post-processing is not part of the shared metric.
+3. **Matched budgets.** Report at 25, 50, 100 and 200 unique evaluations per design, counting
+   failures and timeouts. Model calls are reported separately and never replace an evaluation.
+4. **Objective.** BOiLS QoR against `resyn2`, minimised, plus the full LUT / level Pareto front.
+   The starter's `1 / (1 + luts + 2 * depth)` is dropped because large designs dominate its
+   average.
+5. **Proofs.** Every recipe that is reported, promoted or placed on a Pareto front must pass
+   ABC `cec` against the original AIG; the Yosys SAT miter runs where it finishes inside the
+   time limit, and its result (`pass`, `fail`, `undecided`) is recorded, never assumed.
+6. **Seeds and statistics.** 5 seeds per method and design; report median and spread, and
+   evaluations needed to reach 97.5% of the best QoR found (the BOiLS sample-efficiency
+   measure).
+7. **Two tracks.**
+   - Track A, per-design tuning: the head-to-head with BOiLS and FlowTune.
+   - Track B, transfer: a recipe learned on training families is applied unchanged to
+     held-out families (zero extra evaluations), using group-disjoint splits as the starter
+     and SOURCES.md recommend. Baselines take their best training recipe.
+8. **Action-space control.** Run once with each method's native operation set and once with a
+   shared set, so a win can be attributed to search quality rather than to extra operations.
+
+## 4. Where LogicPilot can plausibly win (hypotheses to test, not claims)
+
+- **Low budgets.** BOiLS spends its first 20 evaluations on random sequences, and FlowTune
+  spends its first round sampling every arm. A model that proposes informed recipes (for
+  example `dch`, `dc2`, `if -g` combinations) may lead at 25 to 50 evaluations.
+- **Batch proposals.** One model call can return several recipes, so the call budget and the
+  evaluation budget are separate.
+- **Transfer (track B).** BOiLS and FlowTune restart from scratch on every design.
+- **Verified results.** Neither comparator checks equivalence; the proof pass rate is reported
+  for every method.
+
+## 5. Starter gaps to fix while building on it
+
+| Gap | Where |
+|---|---|
+| only Verilog input through Yosys; the EPFL suite needs an AIGER/BLIF path | `logicpilot/synthesis.py:187` |
+| mapper fixed at `if -K 4` | `logicpilot/synthesis.py:195` |
+| recipe length capped at 10 (BOiLS uses 20) | `logicpilot/synthesis.py:47` |
+| every tool step has a 45 s timeout; `div` CEC takes 48 s and `hyp` 259 s | `logicpilot/synthesis.py:81` |
+| a proof timeout is reported as a failed proof, not as `undecided` | `logicpilot/synthesis.py:92`, `:202` |
+| score averages raw counts, so large designs dominate | `logicpilot/optimize.py:60` |
+| offline mode replays 5 fixed proposals, so it is not a search | `logicpilot/optimize.py:20` |
+| evaluation count includes cache hits; unique tool runs are counted separately | `logicpilot/optimize.py:48` |
+| `max_tokens` 240 allows one recipe per call | `logicpilot/optimize.py:104` |
+
+## 6. Roadmap
+
+Must have
+1. Done (2026-12-11): `logicpilot/benchmark.py`, a frozen AIG evaluator. It reads checksum-
+   verified EPFL AIGs, runs `strash; <recipe>; if -K k; print_stats` exactly like BOiLS's
+   yosys-abc path, then proves the mapped BLIF with a separate `cec -T` run (pass / fail /
+   undecided). Action spaces: `boils` (11 ops), `flowtune` (6 ops), `all` (13); recipes 1-64
+   ops. CLI: `bench-eval`, `bench-reference`. Tests: `tests/test_benchmark.py`.
+   Resyn2 reference with `if -K 6` (yosys-abc 0.52), all 20 proven:
+
+   | design | LUT | lev | | design | LUT | lev |
+   |---|---|---|---|---|---|---|
+   | adder | 257 | 51 | | arbiter | 2722 | 18 |
+   | bar | 512 | 4 | | cavlc | 121 | 4 |
+   | div | 9924 | 858 | | ctrl | 29 | 2 |
+   | hyp | 44333 | 4191 | | dec | 287 | 2 |
+   | log2 | 8063 | 71 | | i2c | 322 | 4 |
+   | max | 777 | 41 | | int2float | 48 | 3 |
+   | multiplier | 5917 | 53 | | mem_ctrl | 11772 | 25 |
+   | sin | 1454 | 36 | | priority | 182 | 27 |
+   | sqrt | 4620 | 1005 | | router | 84 | 5 |
+   | square | 3950 | 50 | | voter | 1785 | 13 |
+2. Frozen evaluator CLI with a JSON-lines ledger (recipe, metrics, proof results, wall time,
+   method, seed).
+3. Reference searches inside LogicPilot: random sequences, greedy, and `resyn2`.
+4. Track A runner at matched budgets on the 19-design EPFL tier, with report tables.
+
+Should have
+5. FlowTune adapter: run `ftune` (built by `scripts/build-flowtune.sh`) and replay its flows through the frozen evaluator.
+6. BOiLS adapter in a pinned container, same replay.
+7. Model-guided proposer (Cordis / GEPA live mode) with batch proposals and a hard call cap.
+
+Stretch
+8. Track B transfer with group-disjoint splits (EPFL arithmetic vs control, OpenABC-D).
+9. `hyp` and VTR circuits in a large tier.
+
+## 7. Brief
+
+The only instruction received is: make this harness better than BOiLS and FlowTune. There is
+no separate ruling on the Cordis release or the per-run call budget, so the defaults below apply
+until told otherwise.
+
+## 8. Decisions
+
+- Harness identity: the new work uses `cgh_016189e2-19b7-44f7-be22-d1c8616639d0`
+  (`logicpilot-gepa`, from `harness-identity.json`), which was issued personally with the
+  starter package. The earlier harness `cgh_61c9ad14-...` (versions 0.0.1 to 0.0.9) belongs to
+  the archived v1 work only and is not evolved further.
+- "Better" means: lower BOiLS QoR (LUT/LUT_resyn2 + lev/lev_resyn2) than BOiLS and FlowTune at
+  the same evaluation budget on the same frozen evaluator, with every reported result proven
+  equivalent, averaged over 5 seeds.
+- Cordis release: the search and evaluator stay plain Python and do not depend on a Cordis
+  version; only the evolve wrapper touches Cordis, and it uses whatever is installed.
+- Model calls: at most 2 per run (shared class budget); one call returns a batch of recipes.

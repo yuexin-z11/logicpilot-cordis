@@ -1,0 +1,100 @@
+{
+  "identity": {
+    "schema": "cogentive.harness-identity.v1",
+    "tracking_id": "cgh_016189e2-19b7-44f7-be22-d1c8616639d0",
+    "slug": "logicpilot-gepa",
+    "version": "0.1.0",
+    "runtime": "logicpilot-gepa.v1"
+  },
+  "gepa_version": "0.1.4",
+  "mode": "offline",
+  "created_at_utc": "2026-12-07T02:03:52.693057+00:00",
+  "requested_evaluation_budget": 28,
+  "search_evaluations": 24,
+  "unique_search_tool_evaluations": 16,
+  "holdout_evaluations": 4,
+  "unique_holdout_tool_evaluations": 4,
+  "proposal_attempts": 5,
+  "provider_calls_max": 0,
+  "case_ids": {
+    "train": [
+      "add-select",
+      "majority"
+    ],
+    "validation": [
+      "barrel",
+      "priority"
+    ],
+    "heldout": [
+      "parity-mux",
+      "compare"
+    ]
+  },
+  "candidate_count": 2,
+  "validation_scores": [
+    0.04365079365079365,
+    0.04935897435897436
+  ],
+  "holdout_parent": [
+    {
+      "design": "parity-mux",
+      "recipe": [
+        "balance",
+        "rewrite"
+      ],
+      "input_sha256": "7545724be9784ffdc9cc9ed399c4145fd3e7ff3ac72e5b956285cb409916ab69",
+      "mapped_sha256": "aaba5584e7af58ddbe1dee484bd0a5b039bcbaa5a75e8ee3b526821209663b49",
+      "abc_cec": "pass",
+      "yosys_sat": "pass",
+      "lut_count": 7,
+      "lut_depth": 3,
+      "feasible": true
+    },
+    {
+      "design": "compare",
+      "recipe": [
+        "balance",
+        "rewrite"
+      ],
+      "input_sha256": "652fabe0a4b114c2805f9a05fce0eb33b72006755196821871b01d3f04232a03",
+      "mapped_sha256": "d2245dab3b9897d09602e13ccd635d777fa39f00725ebb0043fe291a35b0ea8b",
+      "abc_cec": "pass",
+      "yosys_sat": "pass",
+      "lut_count": 32,
+      "lut_depth": 5,
+      "feasible": true
+    }
+  ],
+  "holdout_candidate": [
+    {
+      "design": "parity-mux",
+      "recipe": [
+        "dc2",
+        "dch"
+      ],
+      "input_sha256": "7545724be9784ffdc9cc9ed399c4145fd3e7ff3ac72e5b956285cb409916ab69",
+      "mapped_sha256": "6e1415d43415930028a02db5017bad9c7a9ac4c5f51e64a4e75daa5c0e3e91c2",
+      "abc_cec": "pass",
+      "yosys_sat": "pass",
+      "lut_count": 8,
+      "lut_depth": 3,
+      "feasible": true
+    },
+    {
+      "design": "compare",
+      "recipe": [
+        "dc2",
+        "dch"
+      ],
+      "input_sha256": "652fabe0a4b114c2805f9a05fce0eb33b72006755196821871b01d3f04232a03",
+      "mapped_sha256": "860faa09080ceedbc32e682cac721ff201f2fa6ee2a270a56d8a6eb744e0a2e0",
+      "abc_cec": "pass",
+      "yosys_sat": "pass",
+      "lut_count": 27,
+      "lut_depth": 6,
+      "feasible": true
+    }
+  ],
+  "eligible_for_review": false,
+  "activated": false
+}
