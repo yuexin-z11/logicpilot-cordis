@@ -159,9 +159,17 @@ Must have
    | sin | 1454 | 36 | | priority | 182 | 27 |
    | sqrt | 4620 | 1005 | | router | 84 | 5 |
    | square | 3950 | 50 | | voter | 1785 | 13 |
-2. Frozen evaluator CLI with a JSON-lines ledger (recipe, metrics, proof results, wall time,
-   method, seed).
-3. Reference searches inside LogicPilot: random sequences, greedy, and `resyn2`.
+2. Done (2026-12-12): `logicpilot/ledger.py`. A `Run` holds one search on one design with a
+   hard budget of distinct recipes (repeats come from a cache for free; tool errors still
+   spend). The resyn2 reference is evaluated once per run outside the budget. Every
+   evaluation goes to `runs/<run_id>.jsonl` (header with the ABC binary hash and version, one
+   line per evaluation, proof lines, summary). Proof modes: `best` (default; the search runs
+   without proofs, then the best-QoR row is proven, falling back to the next if a proof fails),
+   `front` (also the whole Pareto front), `all`, `none`. Proofs never spend budget. On sqrt at
+   budget 25, proving a 6-point front took 337 s of a 762 s random run, hence the default.
+3. Done (2026-12-12): `logicpilot/references.py` with `resyn2`, `random` (uniform length-20
+   recipes) and `greedy` (append the best op per step). CLI: `bench-run`. Tests:
+   `tests/test_ledger.py` (fake evaluator).
 4. Track A runner at matched budgets on the 19-design EPFL tier, with report tables.
 
 Should have

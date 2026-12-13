@@ -185,6 +185,16 @@ def main():
         if action == "bench-eval":
             group.add_argument("--space", default="all", choices=tuple(benchmark.ACTION_SPACES))
             group.add_argument("recipe", nargs="+", choices=tuple(benchmark.OPERATIONS))
+    # bench-run: one reference search on one design, logged to runs/<run_id>.jsonl
+    group = commands.add_parser("bench-run")
+    group.add_argument("--design", required=True)
+    group.add_argument("--method", required=True, choices=("resyn2", "random", "greedy"))
+    group.add_argument("--budget", type=int, required=True)
+    group.add_argument("--seed", type=int, default=0)
+    group.add_argument("--k", type=int, default=6)
+    group.add_argument("--space", default="boils", choices=tuple(benchmark.ACTION_SPACES))
+    group.add_argument("--proof", default="best", choices=("best", "front", "all", "none"))
+    group.add_argument("--length", type=int, default=20)
     for action in ("baseline", "evaluate", "simulate"):
         group = commands.add_parser(action)
         group.add_argument("--project", type=Path, help="Directory containing logicpilot.json")
@@ -197,6 +207,10 @@ def main():
             return 0
         if args.action == "identity":
             value = IDENTITY
+        elif args.action == "bench-run":
+            from .references import run_method
+            value = run_method(args.method, args.design, args.budget, args.seed, args.k,
+                               args.space, args.proof, args.length)
         elif args.action in ("bench-eval", "bench-reference"):
             reference = benchmark.evaluate(args.design, benchmark.RESYN2, args.k,
                                            proof=not args.no_proof)
