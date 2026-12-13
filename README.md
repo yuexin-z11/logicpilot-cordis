@@ -75,6 +75,18 @@ Operation IDs: rewrite, rewrite-zero, refactor, refactor-zero, resub, resub-zero
 fraig, sopb, blut, dsdb (the BOiLS set), plus resub-k8 and dc2 (FlowTune). Use `--no-proof` to
 skip the proof, and `--k` to change the LUT size.
 
+### Run a reference search
+
+`bench-run` runs one search on one design within a fixed number of evaluations. It writes every
+evaluation to `runs/<run_id>.jsonl` (gitignored) and proves the best result.
+
+```bash
+python3 -B -m logicpilot.cli bench-run --design adder --method random --budget 25 --seed 1
+```
+
+Methods: `resyn2`, `random`, `greedy`. Options: `--space boils|flowtune|all`, `--length 20`,
+`--k 6`, `--proof best|front|all|none`.
+
 ## Evaluate a project
 
 Put `logicpilot.json` alongside the RTL. Give it an ID, a top module, a list of up to eight

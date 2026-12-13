@@ -35,3 +35,6 @@ abc.history
 archive/v1-bash/results/.*.lock/
 # third-party comparator checkouts and builds (scripts/build-flowtune.sh)
 third_party/
+
+# search ledgers written by bench-run
+runs/
