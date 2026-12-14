@@ -92,9 +92,10 @@ class Run:
         self._log({"kind": "eval", **row})
         return row
 
-    def best(self):
-        # returns scored rows sorted by QoR, failed proofs excluded
-        rows = [r for r in self.rows if r.get("qor") is not None and r.get("proof") != "fail"]
+    def best(self, limit=None):
+        # returns scored rows from the first `limit` evaluations sorted by QoR, failed proofs out
+        rows = [r for r in self.rows if r.get("qor") is not None and r.get("proof") != "fail"
+                and (limit is None or r["index"] <= limit)]
         return sorted(rows, key=lambda r: (r["qor"], r["index"]))
 
     def pareto(self):
@@ -113,7 +114,7 @@ class Run:
         self._log({"kind": "proof", "index": row["index"], "proof": row["proof"],
                    "proof_seconds": row["proof_seconds"]})
 
-    def finish(self):
+    def finish(self, checkpoints=None):
         # proves what the proof mode asks for and returns the run summary
         if self.proof == "front":
             # a failed proof drops a row, which can expose new front members; repeat until settled
@@ -123,21 +124,27 @@ class Run:
                     break
                 for row in pending:
                     self._prove(row)
-        if self.proof in ("best", "front"):
-            # the best-QoR row may fail or be undecided; walk down until one passes
-            for row in self.best():
-                if row.get("proof") == "skipped":
-                    self._prove(row)
-                if row.get("proof") == "pass":
-                    break
-        proven = [r for r in self.best() if r.get("proof") == "pass" or self.proof == "none"]
-        best = proven[0] if proven else None
+        # checkpoints: best found within the first c evaluations (anytime curve)
+        limits = sorted({c for c in checkpoints or () if 0 < c < self.budget} | {self.budget})
+        picks = {}
+        for limit in limits:
+            if self.proof in ("best", "front"):
+                # the best-QoR row may fail or be undecided; walk down until one passes
+                for row in self.best(limit):
+                    if row.get("proof") == "skipped":
+                        self._prove(row)
+                    if row.get("proof") == "pass":
+                        break
+            proven = [r for r in self.best(limit)
+                      if r.get("proof") == "pass" or self.proof == "none"]
+            picks[limit] = None if not proven else {key: proven[0].get(key) for key in (
+                "index", "recipe", "lut_count", "lut_depth", "qor", "proof")}
         front = [{key: r.get(key) for key in ("index", "lut_count", "lut_depth", "qor", "proof")}
                  for r in self.pareto()]
         summary = {"kind": "summary", "design": self.design, "method": self.method,
                    "seed": self.seed, "budget": self.budget, "used": self.used,
-                   "best": None if best is None else {key: best.get(key) for key in (
-                       "index", "recipe", "lut_count", "lut_depth", "qor", "proof")},
+                   "best": picks[self.budget],
+                   "checkpoints": {str(limit): pick for limit, pick in picks.items()},
                    "pareto": front, "ledger": str(self.path)}
         self._log(summary)
         return summary

@@ -195,6 +195,20 @@ def main():
     group.add_argument("--space", default="boils", choices=tuple(benchmark.ACTION_SPACES))
     group.add_argument("--proof", default="best", choices=("best", "front", "all", "none"))
     group.add_argument("--length", type=int, default=20)
+    # bench-campaign / bench-report: Track A grid of methods x designs x seeds
+    group = commands.add_parser("bench-campaign")
+    group.add_argument("--name", required=True)
+    group.add_argument("--methods", default="resyn2,random,greedy")
+    group.add_argument("--designs", default="fast", help="tier (fast, epfl, all) or a comma list")
+    group.add_argument("--budgets", default="25,50,100,200")
+    group.add_argument("--seeds", type=int, default=5)
+    group.add_argument("--space", default="boils", choices=tuple(benchmark.ACTION_SPACES))
+    group.add_argument("--k", type=int, default=6)
+    group.add_argument("--length", type=int, default=20)
+    group.add_argument("--proof", default="best", choices=("best", "front", "all", "none"))
+    group.add_argument("--jobs", type=int, default=4)
+    group = commands.add_parser("bench-report")
+    group.add_argument("--name", required=True)
     for action in ("baseline", "evaluate", "simulate"):
         group = commands.add_parser(action)
         group.add_argument("--project", type=Path, help="Directory containing logicpilot.json")
@@ -207,6 +221,16 @@ def main():
             return 0
         if args.action == "identity":
             value = IDENTITY
+        elif args.action == "bench-campaign":
+            from . import campaign
+            value = campaign.run_campaign(
+                args.name, args.methods.split(","), campaign.resolve_designs(args.designs),
+                [int(b) for b in args.budgets.split(",")], args.seeds, args.space, args.k,
+                args.length, args.proof, args.jobs, log=lambda m: print(m, file=sys.stderr))
+        elif args.action == "bench-report":
+            from . import campaign
+            print(campaign.report(args.name), end="")
+            return 0
         elif args.action == "bench-run":
             from .references import run_method
             value = run_method(args.method, args.design, args.budget, args.seed, args.k,

@@ -45,7 +45,7 @@ METHODS = {"resyn2": resyn2, "random": random_search, "greedy": greedy}
 
 
 def run_method(method, design, budget, seed=0, k=6, space="boils", proof="best", length=LENGTH,
-               ledger_dir=None, evaluate=None):
+               ledger_dir=None, evaluate=None, checkpoints=None):
     # runs reference `method` on `design` within `budget` and returns its summary
     if method not in METHODS:
         raise ValueError(f"Unknown method: {method}")
@@ -56,4 +56,4 @@ def run_method(method, design, budget, seed=0, k=6, space="boils", proof="best",
         METHODS[method](run, length)
     except BudgetExhausted:
         pass
-    return run.finish()
+    return run.finish(checkpoints)
