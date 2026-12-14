@@ -170,7 +170,24 @@ Must have
 3. Done (2026-12-12): `logicpilot/references.py` with `resyn2`, `random` (uniform length-20
    recipes) and `greedy` (append the best op per step). CLI: `bench-run`. Tests:
    `tests/test_ledger.py` (fake evaluator).
-4. Track A runner at matched budgets on the 19-design EPFL tier, with report tables.
+4. Done (2026-12-13): `logicpilot/campaign.py`. A campaign is methods x designs x seeds; each
+   cell runs once at the largest budget, and the summary records the best proven result
+   within the first 25/50/100/200 evaluations (anytime curve, so budgets come from one run).
+   Settings are frozen in `runs/campaigns/<name>/config.json`, reruns resume missing cells,
+   failed cells go to `errors.jsonl`, and cells run in parallel worker processes. Tiers:
+   `fast` (12 designs under 0.5 s), `epfl` (19, no hyp), `all`. CLI: `bench-campaign`,
+   `bench-report` (markdown tables: average per budget, then mean +- std per design).
+   First campaign `trackA-fast` (12 fast designs, boils space, 5 seeds, all picks proven):
+
+   | method | 25 | 50 | 100 | 200 |
+   |---|---|---|---|---|
+   | resyn2 | 2.0000 | 2.0000 | 2.0000 | 2.0000 |
+   | random | 1.7241 | 1.7139 | 1.7027 | 1.6972 |
+   | greedy | 1.7767 | 1.7428 | 1.7319 | 1.7319 |
+
+   Random beats greedy at every budget; greedy plateaus after about 100 evaluations. bar and
+   dec do not move from resyn2. Random on sin took ~30 min per run because random recipes
+   inflate the AIG; 132 runs took 9.8 CPU-hours.
 
 Should have
 5. FlowTune adapter: run `ftune` (built by `scripts/build-flowtune.sh`) and replay its flows through the frozen evaluator.

@@ -88,6 +88,17 @@ class LedgerTests(unittest.TestCase):
             counts[mode] = sum(proof for _, proof in evaluate.calls)
         self.assertEqual(counts, {"best": 1, "front": 2})
 
+    # checkpoints: best within the first 1 eval vs within all 3 (anytime curve)
+    def test_checkpoints_pick_best_prefix(self):
+        run = self.run_of(3, evaluate=fake())
+        for flow in (["rewrite"], ["balance"], ["balance", "balance"]):
+            run.evaluate(flow)
+        picks = run.finish(checkpoints=[1, 3, 50])["checkpoints"]
+        # rewrite -> 1.0 + 11/20 = 1.55; balance x2 -> 0.8 + 12/20 = 1.4
+        self.assertEqual(set(picks), {"1", "3"})
+        self.assertEqual((picks["1"]["recipe"], picks["1"]["qor"]), (["rewrite"], 1.55))
+        self.assertEqual((picks["3"]["recipe"], picks["3"]["qor"]), (["balance", "balance"], 1.4))
+
     # ledger: header, one line per eval, proof lines, then summary
     def test_ledger_lines(self):
         run = self.run_of(2, evaluate=fake())

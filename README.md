@@ -87,6 +87,19 @@ python3 -B -m logicpilot.cli bench-run --design adder --method random --budget 2
 Methods: `resyn2`, `random`, `greedy`. Options: `--space boils|flowtune|all`, `--length 20`,
 `--k 6`, `--proof best|front|all|none`.
 
+### Run a Track A campaign
+
+A campaign runs every method on every design for several seeds, and reports the best proven
+QoR within 25/50/100/200 evaluations. Rerunning the same command resumes a stopped campaign.
+
+```bash
+python3 -B -m logicpilot.cli bench-campaign --name trackA-fast --designs fast --jobs 16
+python3 -B -m logicpilot.cli bench-report --name trackA-fast
+```
+
+`--designs` takes a tier (`fast`, `epfl`, `all`) or a comma list; results go to
+`runs/campaigns/<name>/` (`config.json`, `summaries.jsonl`, `ledgers/`, `report.md`).
+
 ## Evaluate a project
 
 Put `logicpilot.json` alongside the RTL. Give it an ID, a top module, a list of up to eight
