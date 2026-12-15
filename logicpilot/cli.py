@@ -188,7 +188,7 @@ def main():
     # bench-run: one reference search on one design, logged to runs/<run_id>.jsonl
     group = commands.add_parser("bench-run")
     group.add_argument("--design", required=True)
-    group.add_argument("--method", required=True, choices=("resyn2", "random", "greedy"))
+    group.add_argument("--method", required=True, choices=("resyn2", "random", "greedy", "flowtune"))
     group.add_argument("--budget", type=int, required=True)
     group.add_argument("--seed", type=int, default=0)
     group.add_argument("--k", type=int, default=6)

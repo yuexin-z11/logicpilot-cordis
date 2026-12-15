@@ -190,7 +190,27 @@ Must have
    inflate the AIG; 132 runs took 9.8 CPU-hours.
 
 Should have
-5. FlowTune adapter: run `ftune` (built by `scripts/build-flowtune.sh`) and replay its flows through the frozen evaluator.
+5. Done (2026-12-14): `logicpilot/flowtune.py` runs the real `ftune` (built by
+   `scripts/build-flowtune.sh` into `third_party/FlowTune`) with `-t 4 -p 1 -r 3`. A shim
+   `abc` first on PATH logs every flow ftune evaluates; ftune is killed once it starts more
+   than `budget` evaluations, and the first `budget` flows are replayed through the frozen
+   evaluator, so FlowTune gets exactly the same budget and metric as every other method.
+   ftune never seeds its RNG, so seed 0 uses its default op order and other seeds pass a
+   shuffled order through `-C` (aliases from a generated abc.rc). FlowTune scores flows with
+   its own LUT-count script (`if -K 6; mfs2; lutpack`), uses its own 6-op space, and samples
+   36 flows in round 0, then about 6 per round.
+   Added to `trackA-fast` (60 runs, 6.1 CPU-hours, every pick proven):
+
+   | method | 25 | 50 | 100 | 200 |
+   |---|---|---|---|---|
+   | random | 1.7241 | 1.7139 | 1.7027 | 1.6972 |
+   | greedy | 1.7767 | 1.7428 | 1.7319 | 1.7319 |
+   | flowtune | 1.9093 | 1.8972 | 1.8885 | 1.8846 |
+
+   FlowTune wins i2c, int2float and router but loses badly where depth matters (adder,
+   arbiter, max, priority): it optimises LUT count only and its 6 ops cannot cut depth the
+   way balance, &dsdb and &sopb do. Next control: random search restricted to the flowtune
+   space, to separate the search algorithm from the action space.
 6. BOiLS adapter in a pinned container, same replay.
 7. Model-guided proposer (Cordis / GEPA live mode) with batch proposals and a hard call cap.
 

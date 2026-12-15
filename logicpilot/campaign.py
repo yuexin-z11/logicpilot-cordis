@@ -43,6 +43,15 @@ def cells(config):
     return sorted(out, key=lambda cell: -size[cell[1]])
 
 
+def merge_config(stored, config, name="campaign"):
+    # settings are frozen so results stay comparable; only new methods may be added
+    if ({k: v for k, v in stored.items() if k != "methods"}
+            != {k: v for k, v in config.items() if k != "methods"}):
+        raise EvaluationError(f"Campaign {name} exists with different settings")
+    added = [m for m in config["methods"] if m not in stored["methods"]]
+    return {**config, "methods": stored["methods"] + added}
+
+
 def key(row):
     return (row["method"], row["design"], row["seed"])
 
@@ -72,14 +81,13 @@ def run_campaign(name, methods, designs, budgets=DEFAULT_BUDGETS, seeds=5, space
     directory.mkdir(parents=True, exist_ok=True)
     frozen = directory / "config.json"
     if frozen.exists():
-        # a campaign's settings are frozen; mixing settings would break the comparison
-        if json.loads(frozen.read_text()) != config:
-            raise EvaluationError(f"Campaign {name} exists with different settings")
-    else:
-        frozen.write_text(json.dumps(config, indent=2) + "\n")
+        config = merge_config(json.loads(frozen.read_text()), config, name)
+    frozen.write_text(json.dumps(config, indent=2) + "\n")
+    # only the methods asked for this time are run
+    config_run = {**config, "methods": [m for m in config["methods"] if m in methods]}
     summaries = directory / "summaries.jsonl"
     done = {key(row) for row in load(name)}
-    todo = [cell for cell in cells(config) if cell not in done]
+    todo = [cell for cell in cells(config_run) if cell not in done]
     log(f"{name}: {len(done)} done, {len(todo)} to run, {jobs} jobs")
     ledger_dir = directory / "ledgers"
     failures = 0
