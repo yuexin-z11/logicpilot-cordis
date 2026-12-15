@@ -33,6 +33,14 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(len(cells), 2 + 6)
         self.assertEqual(len(set(cells)), 8)
 
+    # merge: new methods are appended, any other changed setting is refused
+    def test_merge_config_only_adds_methods(self):
+        stored = {"methods": ["resyn2", "random"], "seeds": 5}
+        merged = campaign.merge_config(stored, {"methods": ["flowtune"], "seeds": 5})
+        self.assertEqual(merged["methods"], ["resyn2", "random", "flowtune"])
+        with self.assertRaises(EvaluationError):
+            campaign.merge_config(stored, {"methods": ["random"], "seeds": 3})
+
     # report: mean ± std per design, bold winner, average row over designs
     def test_report_tables(self):
         with tempfile.TemporaryDirectory() as directory:

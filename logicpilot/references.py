@@ -41,7 +41,12 @@ def greedy(run, length=LENGTH):
         prefix.append(min(scored)[1])
 
 
-METHODS = {"resyn2": resyn2, "random": random_search, "greedy": greedy}
+# flowtune lives in its own module because it drives an external binary
+from .flowtune import flowtune  # noqa: E402
+
+METHODS = {"resyn2": resyn2, "random": random_search, "greedy": greedy, "flowtune": flowtune}
+# methods that only work in their own action space
+OWN_SPACE = {"resyn2": "all", "flowtune": "flowtune"}
 
 
 def run_method(method, design, budget, seed=0, k=6, space="boils", proof="best", length=LENGTH,
@@ -49,8 +54,7 @@ def run_method(method, design, budget, seed=0, k=6, space="boils", proof="best",
     # runs reference `method` on `design` within `budget` and returns its summary
     if method not in METHODS:
         raise ValueError(f"Unknown method: {method}")
-    if method == "resyn2":
-        space = "all"
+    space = OWN_SPACE.get(method, space)
     run = Run(design, method, budget, seed, k, space, proof, ledger_dir, evaluate)
     try:
         METHODS[method](run, length)

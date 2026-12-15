@@ -72,6 +72,10 @@ class Run:
         with self.path.open("a") as stream:
             stream.write(json.dumps(row, separators=(",", ":")) + "\n")
 
+    def note(self, row):
+        # writes an extra ledger line (for example what an external tool did)
+        self._log(row)
+
     def evaluate(self, flow):
         # evaluates recipe `flow`, spending one unit of budget unless it is cached
         flow = benchmark.recipe(flow, self.space)

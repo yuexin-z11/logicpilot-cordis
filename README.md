@@ -84,7 +84,8 @@ evaluation to `runs/<run_id>.jsonl` (gitignored) and proves the best result.
 python3 -B -m logicpilot.cli bench-run --design adder --method random --budget 25 --seed 1
 ```
 
-Methods: `resyn2`, `random`, `greedy`. Options: `--space boils|flowtune|all`, `--length 20`,
+Methods: `resyn2`, `random`, `greedy`, `flowtune` (needs `scripts/build-flowtune.sh`; it
+runs the real `ftune` and replays its flows under the same budget). Options: `--space boils|flowtune|all`, `--length 20`,
 `--k 6`, `--proof best|front|all|none`.
 
 ### Run a Track A campaign
@@ -97,7 +98,8 @@ python3 -B -m logicpilot.cli bench-campaign --name trackA-fast --designs fast --
 python3 -B -m logicpilot.cli bench-report --name trackA-fast
 ```
 
-`--designs` takes a tier (`fast`, `epfl`, `all`) or a comma list; results go to
+Adding a method to an existing campaign (`--methods flowtune`) runs only that method; any
+other changed setting is refused. `--designs` takes a tier (`fast`, `epfl`, `all`) or a comma list; results go to
 `runs/campaigns/<name>/` (`config.json`, `summaries.jsonl`, `ledgers/`, `report.md`).
 
 ## Evaluate a project
