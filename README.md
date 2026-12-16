@@ -18,7 +18,8 @@ The comparison protocol, what was verified so far, and the roadmap are in
 | `fixtures/` | the starter's 6 small Verilog designs and their train / validation / holdout split |
 | `benchmarks/epfl.sha256` | pinned list of the 20 EPFL circuits; `scripts/fetch-epfl.sh` downloads and checks them |
 | `scripts/build-flowtune.sh` | clones FlowTune at a pinned commit and builds its ABC into `third_party/` (not committed) |
-| `tests/` | starter unit tests |
+| `scripts/fetch-boils.sh`, `scripts/setup-boils-env.sh` | fetch BOiLS at a pinned commit and build its Python 3.8 venv in `third_party/` (not committed) |
+| `tests/` | unit tests (starter, evaluator, ledger, campaign, FlowTune, BOiLS) |
 | `.apm/`, `apm.yml`, `apm.lock.yaml`, `harness-identity.json` | APM package and Cordis skill |
 | `src/cordis.mjs`, `vendor/` | Cordis entry point and the vendored Cordis / Cosmokit libraries (MIT) |
 | `docs/PLAN.md` | comparator analysis, verified results, benchmark protocol, roadmap |
@@ -85,8 +86,10 @@ python3 -B -m logicpilot.cli bench-run --design adder --method random --budget 2
 ```
 
 Methods: `resyn2`, `random`, `greedy`, `flowtune` (needs `scripts/build-flowtune.sh`; it
-runs the real `ftune` and replays its flows under the same budget). Options: `--space boils|flowtune|all`, `--length 20`,
-`--k 6`, `--proof best|front|all|none`.
+runs the real `ftune` and replays its flows under the same budget), `boils` (needs
+`scripts/fetch-boils.sh` and `scripts/setup-boils-env.sh`; the original BOiLS optimizer
+suggests every recipe in a pinned Python 3.8 venv, and LogicPilot scores it). Options:
+`--space boils|flowtune|all`, `--length 20`, `--k 6`, `--proof best|front|all|none`.
 
 ### Run a Track A campaign
 
