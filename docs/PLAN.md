@@ -238,7 +238,30 @@ Should have
    Each worker holds one core at 100% and about 600 MB, so 16 workers would also run short
    of memory by 200 points. BOiLS therefore runs as its own campaign `trackA-fast-boils`
    (12 fast designs, 3 seeds, full 200 evaluations, 8 jobs); results follow when it ends.
-7. Model-guided proposer (Cordis / GEPA live mode) with batch proposals and a hard call cap.
+7. In progress (2026-12-15): `logicpilot/pilot.py`. `pilot` evaluates seed recipes (at most a
+   quarter of the budget), fills an initial population of 10 with random recipes, then runs
+   steady-state evolution on the best 8 (tournament of 3, one-point crossover 30%, 1-3 point
+   mutations or an op move). At half budget it asks for refinements of the best 8. `pilot`
+   seeds from a fixed library of 4 generic ABC scripts (resyn2 x2, resyn2 + DSD balancing,
+   compress2, fraig + SOP/DSD balancing) and makes no model calls; `pilot-live` replaces both
+   steps with one batched model call each (8 recipes per call, at most 2 calls, no retries;
+   key read from `CORDIS_BASE_API_KEY` and never logged). Settings were fixed once and not
+   tuned on these designs. Added to `trackA-fast` (60 runs, every pick proven, 0 errors):
+
+   | method | 25 | 50 | 100 | 200 |
+   |---|---|---|---|---|
+   | random | 1.7241 | 1.7139 | 1.7027 | 1.6972 |
+   | greedy | 1.7767 | 1.7428 | 1.7319 | 1.7319 |
+   | flowtune | 1.9093 | 1.8972 | 1.8885 | 1.8846 |
+   | pilot | **1.7119** | **1.6979** | **1.6863** | **1.6761** |
+
+   Paired by design and seed (60 pairs), pilot vs random wins/losses/ties are 24/16/20 at
+   25 evaluations (sign test p = 0.27), 32/11/17 at 50 (p = 0.002), 33/10/17 at 100
+   (p = 0.0006) and 32/9/19 at 200 (p = 0.0004); vs FlowTune 37/11/12 at 200. Pilot is best
+   on 7 of 12 designs at 200 (bar and dec tie at 2.0); FlowTune keeps i2c, int2float and
+   router, random keeps arbiter. The early budget is where pilot is weakest, which is what
+   the model's seed call is meant to fix. Next: BOiLS results (`trackA-fast-boils`), then a
+   `pilot-live` campaign run by the key holder.
 
 Stretch
 8. Track B transfer with group-disjoint splits (EPFL arithmetic vs control, OpenABC-D).

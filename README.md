@@ -19,7 +19,7 @@ The comparison protocol, what was verified so far, and the roadmap are in
 | `benchmarks/epfl.sha256` | pinned list of the 20 EPFL circuits; `scripts/fetch-epfl.sh` downloads and checks them |
 | `scripts/build-flowtune.sh` | clones FlowTune at a pinned commit and builds its ABC into `third_party/` (not committed) |
 | `scripts/fetch-boils.sh`, `scripts/setup-boils-env.sh` | fetch BOiLS at a pinned commit and build its Python 3.8 venv in `third_party/` (not committed) |
-| `tests/` | unit tests (starter, evaluator, ledger, campaign, FlowTune, BOiLS) |
+| `tests/` | unit tests (starter, evaluator, ledger, campaign, FlowTune, BOiLS, pilot) |
 | `.apm/`, `apm.yml`, `apm.lock.yaml`, `harness-identity.json` | APM package and Cordis skill |
 | `src/cordis.mjs`, `vendor/` | Cordis entry point and the vendored Cordis / Cosmokit libraries (MIT) |
 | `docs/PLAN.md` | comparator analysis, verified results, benchmark protocol, roadmap |
@@ -88,8 +88,24 @@ python3 -B -m logicpilot.cli bench-run --design adder --method random --budget 2
 Methods: `resyn2`, `random`, `greedy`, `flowtune` (needs `scripts/build-flowtune.sh`; it
 runs the real `ftune` and replays its flows under the same budget), `boils` (needs
 `scripts/fetch-boils.sh` and `scripts/setup-boils-env.sh`; the original BOiLS optimizer
-suggests every recipe in a pinned Python 3.8 venv, and LogicPilot scores it). Options:
+suggests every recipe in a pinned Python 3.8 venv, and LogicPilot scores it), `pilot` and
+`pilot-live` (our search, below). Options:
 `--space boils|flowtune|all`, `--length 20`, `--k 6`, `--proof best|front|all|none`.
+
+### Pilot search
+
+`pilot` (`logicpilot/pilot.py`) evaluates a few seed recipes, fills an initial population with
+random recipes, then evolves the best 8 by point mutation, op moves and one-point crossover.
+At half budget it asks for refinements of the best recipes. `pilot` takes its seeds from a
+fixed library of generic ABC scripts and makes no model calls. `pilot-live` asks a model
+instead: one batched call for 8 seed recipes and one for 8 refinements, at most 2 calls per
+run with no retries; a failed call is logged and the search carries on. Set the endpoint in
+your own terminal first (the key is read from the environment and never written anywhere):
+
+```bash
+export CORDIS_BASE_API_URL=https://...  CORDIS_BASE_MODEL=...  CORDIS_BASE_API_KEY=...
+python3 -B -m logicpilot.cli bench-run --design adder --method pilot-live --budget 50
+```
 
 ### Run a Track A campaign
 
