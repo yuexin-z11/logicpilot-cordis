@@ -209,9 +209,35 @@ Should have
 
    FlowTune wins i2c, int2float and router but loses badly where depth matters (adder,
    arbiter, max, priority): it optimises LUT count only and its 6 ops cannot cut depth the
-   way balance, &dsdb and &sopb do. Next control: random search restricted to the flowtune
-   space, to separate the search algorithm from the action space.
-6. BOiLS adapter in a pinned container, same replay.
+   way balance, &dsdb and &sopb do.
+   Control campaign `trackA-fast-ftspace`: random and greedy restricted to the flowtune
+   space (same designs, seeds and budgets, every pick proven):
+
+   | method | 25 | 50 | 100 | 200 |
+   |---|---|---|---|---|
+   | random (flowtune ops) | 1.8966 | 1.8899 | 1.8838 | 1.8769 |
+   | greedy (flowtune ops) | 1.9432 | 1.9121 | 1.9121 | 1.9121 |
+   | flowtune | 1.9093 | 1.8972 | 1.8885 | 1.8846 |
+   | random (boils ops) | 1.7241 | 1.7139 | 1.7027 | 1.6972 |
+
+   With the same 6 ops, FlowTune's bandit is no better than uniform random search (within
+   0.01 at every budget). Almost all of its gap (about 0.18) comes from the action space,
+   so the 11-op space is the bigger lever.
+6. Done (2026-12-15): `logicpilot/boils.py`. `scripts/fetch-boils.sh` sparse-clones
+   HEBO/BOiLS at `7763614`; `scripts/setup-boils-env.sh` builds a Python 3.8 venv (via uv,
+   all under `third_party/`) with BOiLS's own pins: torch 1.7.1 (CPU build), gpytorch 1.4.1,
+   numpy 1.20.2, scipy 1.6.2, tqdm 4.59.0. `logicpilot/boils_worker.py` runs BOiLS's
+   `Optimizer` (Casmopolitan trust region + SSK kernel GP) with the paper's settings
+   (`multiseq_boils_exp.sh`: length 20, 20 initial points, standardise, ARD, failtol 40,
+   initial TR length 0.666 x 20, EI, extended 11-op space, objective both) and asks the main
+   process to score each suggestion over a JSON-lines pipe; the score is our QoR, which is
+   the same formula as BOiLS's objective "both". BOiLS gets exactly `budget` suggestions.
+   `sentence_transformers` is stubbed because only the optional s-bert kernel uses it.
+   Cost: about 20 s per GP step at 20-30 points when run alone; with 16 runs in parallel on
+   20 logical CPUs, steps take 200-330 s by 40 points and keep growing.
+   Each worker holds one core at 100% and about 600 MB, so 16 workers would also run short
+   of memory by 200 points. BOiLS therefore runs as its own campaign `trackA-fast-boils`
+   (12 fast designs, 3 seeds, full 200 evaluations, 8 jobs); results follow when it ends.
 7. Model-guided proposer (Cordis / GEPA live mode) with batch proposals and a hard call cap.
 
 Stretch

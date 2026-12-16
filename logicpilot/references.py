@@ -43,10 +43,12 @@ def greedy(run, length=LENGTH):
 
 # flowtune lives in its own module because it drives an external binary
 from .flowtune import flowtune  # noqa: E402
+from .boils import boils  # noqa: E402
 
-METHODS = {"resyn2": resyn2, "random": random_search, "greedy": greedy, "flowtune": flowtune}
+METHODS = {"resyn2": resyn2, "random": random_search, "greedy": greedy, "flowtune": flowtune,
+           "boils": boils}
 # methods that only work in their own action space
-OWN_SPACE = {"resyn2": "all", "flowtune": "flowtune"}
+OWN_SPACE = {"resyn2": "all", "flowtune": "flowtune", "boils": "boils"}
 
 
 def run_method(method, design, budget, seed=0, k=6, space="boils", proof="best", length=LENGTH,
