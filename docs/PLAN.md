@@ -235,9 +235,11 @@ Should have
    `sentence_transformers` is stubbed because only the optional s-bert kernel uses it.
    Cost: about 20 s per GP step at 20-30 points when run alone; with 16 runs in parallel on
    20 logical CPUs, steps take 200-330 s by 40 points and keep growing.
-   Each worker holds one core at 100% and about 600 MB, so 16 workers would also run short
-   of memory by 200 points. BOiLS therefore runs as its own campaign `trackA-fast-boils`
-   (12 fast designs, 3 seeds, full 200 evaluations, 8 jobs); results follow when it ends.
+   Each worker holds one core at 100% and its memory grows with the data: 8 workers at about
+   80 points filled the 15 GB machine and the run was killed with no finished cells. BOiLS
+   therefore runs as its own campaign `trackA-fast-boils` (12 fast designs, 1 seed, full 200
+   evaluations, 4 jobs); compare it with seed 0 of the other methods. More seeds can follow
+   as a separate campaign.
 7. In progress (2026-12-15): `logicpilot/pilot.py`. `pilot` evaluates seed recipes (at most a
    quarter of the budget), fills an initial population of 10 with random recipes, then runs
    steady-state evolution on the best 8 (tournament of 3, one-point crossover 30%, 1-3 point
