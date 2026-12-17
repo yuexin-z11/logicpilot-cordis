@@ -277,7 +277,23 @@ Stretch
    detects a Track B campaign. Smoke runs (pilot, 10 evaluations): arith-to-control test
    1.8131 in 91 s, control-to-arith test 1.8296 in 157 s, every test design proven. A
    transferred recipe can be worse than resyn2 on single designs (sqrt 2.87, int2float 2.17).
-   OpenABC-D is not added yet.
+   Campaign `trackB` (random, greedy, pilot; 3 seeds; every test design proven, 0 unproven):
+
+   | fold / method | test @25 | test @50 | test @100 | test @200 | train @200 |
+   |---|---|---|---|---|---|
+   | arith-to-control random | 1.8686 | 1.8815 | 1.8560 | 1.8367 | 1.7604 |
+   | arith-to-control greedy | 1.9892 | 1.8987 | 1.8992 | 1.8727 | 1.7360 |
+   | arith-to-control pilot | **1.8291** | **1.8146** | **1.7985** | **1.8074** | 1.7491 |
+   | control-to-arith random | **2.0194** | **2.0589** | 2.2392 | 2.1045 | 1.7748 |
+   | control-to-arith greedy | 2.0881 | 2.1680 | 2.0202 | 2.0330 | 1.7530 |
+   | control-to-arith pilot | 2.0699 | 2.0958 | **2.0066** | **2.0273** | 1.7232 |
+
+   Arithmetic -> control transfers: pilot is best at every budget and beats resyn2 by about
+   0.19, though cavlc and int2float get worse than resyn2 in every pilot run. Control ->
+   arithmetic does not transfer: every method ends at or above resyn2 on average, because
+   sqrt, sin, div and bar get worse; a better training score there buys nothing on test. A
+   per-design safety check (keep resyn2 when the learned recipe is worse) would need one
+   evaluation per test design, so it belongs to a separate, labelled variant.
 9. `hyp` and VTR circuits in a large tier.
 
 ## 7. Brief
