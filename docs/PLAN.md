@@ -235,9 +235,11 @@ Should have
    `sentence_transformers` is stubbed because only the optional s-bert kernel uses it.
    Cost: about 20 s per GP step at 20-30 points when run alone; with 16 runs in parallel on
    20 logical CPUs, steps take 200-330 s by 40 points and keep growing.
-   Each worker holds one core at 100% and about 600 MB, so 16 workers would also run short
-   of memory by 200 points. BOiLS therefore runs as its own campaign `trackA-fast-boils`
-   (12 fast designs, 3 seeds, full 200 evaluations, 8 jobs); results follow when it ends.
+   Each worker holds one core at 100% and its memory grows with the data: 8 workers at about
+   80 points filled the 15 GB machine and the run was killed with no finished cells. BOiLS
+   therefore runs as its own campaign `trackA-fast-boils` (12 fast designs, 1 seed, full 200
+   evaluations, 4 jobs); compare it with seed 0 of the other methods. More seeds can follow
+   as a separate campaign.
 7. In progress (2026-12-15): `logicpilot/pilot.py`. `pilot` evaluates seed recipes (at most a
    quarter of the budget), fills an initial population of 10 with random recipes, then runs
    steady-state evolution on the best 8 (tournament of 3, one-point crossover 30%, 1-3 point
@@ -264,7 +266,34 @@ Should have
    `pilot-live` campaign run by the key holder.
 
 Stretch
-8. Track B transfer with group-disjoint splits (EPFL arithmetic vs control, OpenABC-D).
+8. In progress (2026-12-17): `logicpilot/transfer.py`, Track B. A group evaluator maps one
+   recipe on every training design and reports mean LUT and depth ratios to resyn2, so any
+   Track A search (random, greedy, pilot, boils) runs unchanged and its QoR is the mean
+   per-design QoR. Each checkpoint's best training recipe is then mapped and proven on every
+   test design (unproven or failed designs count as resyn2, 2.0). Folds: `arith-to-control`
+   (train adder, bar, max, sin; test the 10 control designs) and `control-to-arith` (train
+   the 8 fast control designs; test the 9 arithmetic designs, hyp left out). Training runs
+   without proofs; only test results are proven. CLI: `bench-transfer`; `bench-report`
+   detects a Track B campaign. Smoke runs (pilot, 10 evaluations): arith-to-control test
+   1.8131 in 91 s, control-to-arith test 1.8296 in 157 s, every test design proven. A
+   transferred recipe can be worse than resyn2 on single designs (sqrt 2.87, int2float 2.17).
+   Campaign `trackB` (random, greedy, pilot; 3 seeds; every test design proven, 0 unproven):
+
+   | fold / method | test @25 | test @50 | test @100 | test @200 | train @200 |
+   |---|---|---|---|---|---|
+   | arith-to-control random | 1.8686 | 1.8815 | 1.8560 | 1.8367 | 1.7604 |
+   | arith-to-control greedy | 1.9892 | 1.8987 | 1.8992 | 1.8727 | 1.7360 |
+   | arith-to-control pilot | **1.8291** | **1.8146** | **1.7985** | **1.8074** | 1.7491 |
+   | control-to-arith random | **2.0194** | **2.0589** | 2.2392 | 2.1045 | 1.7748 |
+   | control-to-arith greedy | 2.0881 | 2.1680 | 2.0202 | 2.0330 | 1.7530 |
+   | control-to-arith pilot | 2.0699 | 2.0958 | **2.0066** | **2.0273** | 1.7232 |
+
+   Arithmetic -> control transfers: pilot is best at every budget and beats resyn2 by about
+   0.19, though cavlc and int2float get worse than resyn2 in every pilot run. Control ->
+   arithmetic does not transfer: every method ends at or above resyn2 on average, because
+   sqrt, sin, div and bar get worse; a better training score there buys nothing on test. A
+   per-design safety check (keep resyn2 when the learned recipe is worse) would need one
+   evaluation per test design, so it belongs to a separate, labelled variant.
 9. `hyp` and VTR circuits in a large tier.
 
 ## 7. Brief

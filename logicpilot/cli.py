@@ -210,6 +210,17 @@ def main():
     group.add_argument("--jobs", type=int, default=4)
     group = commands.add_parser("bench-report")
     group.add_argument("--name", required=True)
+    # bench-transfer: Track B, learn on one EPFL family and apply unchanged to the other
+    group = commands.add_parser("bench-transfer")
+    group.add_argument("--name", required=True)
+    group.add_argument("--methods", default="random,greedy,pilot")
+    group.add_argument("--folds", default="arith-to-control,control-to-arith")
+    group.add_argument("--budgets", default="25,50,100,200")
+    group.add_argument("--seeds", type=int, default=3)
+    group.add_argument("--k", type=int, default=6)
+    group.add_argument("--length", type=int, default=20)
+    group.add_argument("--jobs", type=int, default=3)
+    group.add_argument("--threads", type=int, default=4)
     for action in ("baseline", "evaluate", "simulate"):
         group = commands.add_parser(action)
         group.add_argument("--project", type=Path, help="Directory containing logicpilot.json")
@@ -229,9 +240,17 @@ def main():
                 [int(b) for b in args.budgets.split(",")], args.seeds, args.space, args.k,
                 args.length, args.proof, args.jobs, log=lambda m: print(m, file=sys.stderr))
         elif args.action == "bench-report":
-            from . import campaign
-            print(campaign.report(args.name), end="")
+            from . import campaign, transfer
+            config = json.loads((campaign.CAMPAIGNS_DIR / args.name / "config.json").read_text())
+            module = transfer if config.get("track") == "B" else campaign
+            print(module.report(args.name), end="")
             return 0
+        elif args.action == "bench-transfer":
+            from . import transfer
+            value = transfer.run_transfer(
+                args.name, args.methods.split(","), args.folds.split(","),
+                [int(b) for b in args.budgets.split(",")], args.seeds, args.k, args.length,
+                args.jobs, args.threads, log=lambda m: print(m, file=sys.stderr))
         elif args.action == "bench-run":
             from .references import run_method
             value = run_method(args.method, args.design, args.budget, args.seed, args.k,
