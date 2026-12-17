@@ -266,7 +266,18 @@ Should have
    `pilot-live` campaign run by the key holder.
 
 Stretch
-8. Track B transfer with group-disjoint splits (EPFL arithmetic vs control, OpenABC-D).
+8. In progress (2026-12-17): `logicpilot/transfer.py`, Track B. A group evaluator maps one
+   recipe on every training design and reports mean LUT and depth ratios to resyn2, so any
+   Track A search (random, greedy, pilot, boils) runs unchanged and its QoR is the mean
+   per-design QoR. Each checkpoint's best training recipe is then mapped and proven on every
+   test design (unproven or failed designs count as resyn2, 2.0). Folds: `arith-to-control`
+   (train adder, bar, max, sin; test the 10 control designs) and `control-to-arith` (train
+   the 8 fast control designs; test the 9 arithmetic designs, hyp left out). Training runs
+   without proofs; only test results are proven. CLI: `bench-transfer`; `bench-report`
+   detects a Track B campaign. Smoke runs (pilot, 10 evaluations): arith-to-control test
+   1.8131 in 91 s, control-to-arith test 1.8296 in 157 s, every test design proven. A
+   transferred recipe can be worse than resyn2 on single designs (sqrt 2.87, int2float 2.17).
+   OpenABC-D is not added yet.
 9. `hyp` and VTR circuits in a large tier.
 
 ## 7. Brief

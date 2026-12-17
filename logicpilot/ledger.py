@@ -57,7 +57,8 @@ class Run:
         self.reference = self._call(benchmark.RESYN2, proof=False, space="all")
         self._log({"kind": "header", "design": design, "method": method, "budget": budget,
                    "seed": seed, "lut_k": k, "space": space, "proof_mode": proof,
-                   "evaluator": evaluator_fingerprint() if evaluate is None else {"abc": "fake"},
+                   "evaluator": (evaluator_fingerprint() if evaluate is None
+                                 or getattr(evaluate, "frozen", False) else {"abc": "fake"}),
                    "resyn2": {key: self.reference[key] for key in ("lut_count", "lut_depth")}})
 
     @property

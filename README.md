@@ -19,8 +19,9 @@ The comparison protocol, what was verified so far, and the roadmap are in
 | `benchmarks/epfl.sha256` | pinned list of the 20 EPFL circuits; `scripts/fetch-epfl.sh` downloads and checks them |
 | `scripts/build-flowtune.sh` | clones FlowTune at a pinned commit and builds its ABC into `third_party/` (not committed) |
 | `scripts/fetch-boils.sh`, `scripts/setup-boils-env.sh` | fetch BOiLS at a pinned commit and build its Python 3.8 venv in `third_party/` (not committed) |
-| `tests/` | unit tests (starter, evaluator, ledger, campaign, FlowTune, BOiLS, pilot) |
-| `.apm/`, `apm.yml`, `apm.lock.yaml`, `harness-identity.json` | APM package and Cordis skill |
+| `tests/` | unit tests (starter, evaluator, ledger, campaign, FlowTune, BOiLS, pilot, transfer) |
+| `skills/logicpilot-gepa/SKILL.md` | the Cordis agent skill (`.apm/skills/logicpilot-gepa` links here so APM still finds it) |
+| `.apm/`, `apm.yml`, `apm.lock.yaml`, `harness-identity.json` | APM package and harness identity |
 | `src/cordis.mjs`, `vendor/` | Cordis entry point and the vendored Cordis / Cosmokit libraries (MIT) |
 | `docs/PLAN.md` | comparator analysis, verified results, benchmark protocol, roadmap |
 | `SOURCES.md`, `VERIFICATION.md`, `verification-report.json` | the starter's references and verification record |
@@ -120,6 +121,20 @@ python3 -B -m logicpilot.cli bench-report --name trackA-fast
 Adding a method to an existing campaign (`--methods flowtune`) runs only that method; any
 other changed setting is refused. `--designs` takes a tier (`fast`, `epfl`, `all`) or a comma list; results go to
 `runs/campaigns/<name>/` (`config.json`, `summaries.jsonl`, `ledgers/`, `report.md`).
+
+### Run a Track B transfer campaign
+
+Track B learns one recipe on one EPFL family and applies it unchanged to the other family,
+with no evaluations on the test designs. The training score is the mean QoR over the training
+designs; each budget checkpoint's best recipe is then mapped and proven on every test design
+(an unproven design counts as resyn2, 2.0). Folds: `arith-to-control` (train adder, bar, max,
+sin; test the 10 control designs) and `control-to-arith` (train the 8 fast control designs;
+test the 9 arithmetic designs, hyp left out).
+
+```bash
+python3 -B -m logicpilot.cli bench-transfer --name trackB --methods random,greedy,pilot --jobs 3
+python3 -B -m logicpilot.cli bench-report --name trackB
+```
 
 ## Evaluate a project
 
