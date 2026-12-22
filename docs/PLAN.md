@@ -237,9 +237,24 @@ Should have
    20 logical CPUs, steps take 200-330 s by 40 points and keep growing.
    Each worker holds one core at 100% and its memory grows with the data: 8 workers at about
    80 points filled the 15 GB machine and the run was killed with no finished cells. BOiLS
-   therefore runs as its own campaign `trackA-fast-boils` (12 fast designs, 1 seed, full 200
-   evaluations, 4 jobs); compare it with seed 0 of the other methods. More seeds can follow
-   as a separate campaign.
+   therefore runs as its own campaign `trackA-fast-boils` (12 fast designs, 1 seed, 2 jobs)
+   and is compared with seed 0 of the other methods.
+   Run alone, it is still slow: a GP step takes about 35 min at 105 points, 55 min at 120 and
+   100 min at 148, and each worker grows past 5 GB by 130 points. Full 200-evaluation runs
+   are not practical on this machine, so each design is stopped once it passes 100
+   evaluations and its 25/50/100 checkpoints are read from the ledger (arbiter is left to go
+   further while memory lasts). Partial result (seed 0, BOiLS picks proven with `cec`, all 9
+   pass; lower is better):
+
+   | design | BOiLS 25 | pilot 25 | BOiLS 50 | pilot 50 | BOiLS 100 | pilot 100 |
+   |---|---|---|---|---|---|---|
+   | arbiter | **1.0134** | 1.0442 | **1.0045** | 1.0269 | 1.0027 | 1.0027 |
+   | max | **1.4148** | 1.4381 | 1.4122 | **1.3647** | 1.3788 | **1.3608** |
+   | sin | **1.9621** | 1.9986 | **1.9249** | 1.9885 | **1.9249** | 1.9418 |
+   | mean | **1.4634** | 1.4936 | **1.4472** | 1.4600 | 1.4355 | **1.4351** |
+
+   On these 3 designs BOiLS leads at 25 and 50 evaluations and the two are even at 100;
+   3 designs and 1 seed are too few for a claim either way. The other 9 designs are running.
 7. In progress (2026-12-15): `logicpilot/pilot.py`. `pilot` evaluates seed recipes (at most a
    quarter of the budget), fills an initial population of 10 with random recipes, then runs
    steady-state evolution on the best 8 (tournament of 3, one-point crossover 30%, 1-3 point
@@ -262,8 +277,8 @@ Should have
    (p = 0.0006) and 32/9/19 at 200 (p = 0.0004); vs FlowTune 37/11/12 at 200. Pilot is best
    on 7 of 12 designs at 200 (bar and dec tie at 2.0); FlowTune keeps i2c, int2float and
    router, random keeps arbiter. The early budget is where pilot is weakest, which is what
-   the model's seed call is meant to fix. Next: BOiLS results (`trackA-fast-boils`), then a
-   `pilot-live` campaign run by the key holder.
+   the model's seed call is meant to fix. Next: the rest of the BOiLS results (see item 6),
+   then a `pilot-live` campaign run by the key holder.
 
 Stretch
 8. In progress (2026-12-17): `logicpilot/transfer.py`, Track B. A group evaluator maps one
