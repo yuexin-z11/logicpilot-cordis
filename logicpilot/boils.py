@@ -18,6 +18,12 @@ WORKER = Path(__file__).with_name("boils_worker.py")
 PENALTY = 4.0
 
 
+def kernel_patched():
+    # true when scripts/boils-kernel.patch is applied to the BOiLS checkout
+    kernel = BOILS_ROOT / "resources" / "casmopolitan" / "bo" / "seq_kernel_fast.py"
+    return kernel.is_file() and "X1_full = X1[indicies[:, 0]]" in kernel.read_text()
+
+
 def available():
     # true when the BOiLS checkout and its pinned venv are both present
     return BOILS_PYTHON.is_file() and (BOILS_ROOT / "resources" / "casmopolitan").is_dir()
@@ -63,4 +69,5 @@ def boils(run, length=20):
                 proc.kill()
             proc.wait()
     run.note({"kind": "external", "tool": "boils", "suggestions": suggestions,
+              "kernel_patch": kernel_patched(), "random_seeded": True,
               "boils_seconds": round(time.monotonic() - start, 1)})

@@ -255,6 +255,18 @@ Should have
 
    On these 3 designs BOiLS leads at 25 and 50 evaluations and the two are even at 100;
    3 designs and 1 seed are too few for a claim either way. The other 9 designs are running.
+   Speed-up (2026-12-24): most of that cost came from two lines in BOiLS's string kernel
+   (`seq_kernel_fast.py`, `FastStringKernel.forward`) that copy the whole recipe set once per
+   pair, so time and memory grow as n^3 (a 6.6 GB allocation per kernel call at 200 points).
+   `scripts/boils-kernel.patch` indexes the rows directly; `scripts/fetch-boils.sh` applies
+   it. The kernel output is bit-identical (`torch.equal` on 25x25, 25x7 and 40x40 cases).
+   BOiLS also draws from Python's `random` in its local search without seeding it, so two
+   runs with one seed split at suggestion 21; the worker now seeds `random` as well (a
+   departure from BOiLS's own seeding, made so a cell repeats like every other method's).
+   Each BOiLS ledger's `external` note records `kernel_patch` and `random_seeded`. BOiLS
+   still runs on CPU with one thread and torch 1.7.1, as pinned. The full 200-evaluation
+   campaign is rerun as `trackA-fast-boils-200`; the partial runs above stay in
+   `trackA-fast-boils` and are superseded by it.
 7. In progress (2026-12-15): `logicpilot/pilot.py`. `pilot` evaluates seed recipes (at most a
    quarter of the budget), fills an initial population of 10 with random recipes, then runs
    steady-state evolution on the best 8 (tournament of 3, one-point crossover 30%, 1-3 point

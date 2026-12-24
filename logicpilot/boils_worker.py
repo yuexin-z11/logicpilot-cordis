@@ -2,6 +2,7 @@
 # it prints one {"x": [...]} line per suggestion and reads back {"y": qor} (stdlib + BOiLS only)
 import json
 import os
+import random
 import sys
 import types
 
@@ -21,7 +22,8 @@ def main():
     import torch
     from resources.casmopolitan.bo.optimizer import Optimizer
 
-    # seeding as in MultiBoilsExp.run
+    # seeding as in MultiBoilsExp.run, plus Python's random, which the local search also uses
+    random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     # settings from core/algos/bo/boils/multiseq_boils_exp.sh (the paper's BOiLS run)
