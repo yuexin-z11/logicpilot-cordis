@@ -1,0 +1,15 @@
+--- a/BOiLS/resources/casmopolitan/bo/seq_kernel_fast.py
++++ b/BOiLS/resources/casmopolitan/bo/seq_kernel_fast.py
+@@ -93,10 +93,8 @@
+             # only calc upper matrix (the rest is filled after)
+             indicies = indicies[indicies[:, 1] >= indicies[:, 0]]
+ 
+-        X1_full = torch.repeat_interleave(X1.unsqueeze(0), len(indicies), dim=0)[
+-            np.arange(len(indicies)), indicies[:, 0]]
+-        X2_full = torch.repeat_interleave(X2.unsqueeze(0), len(indicies), dim=0)[
+-            np.arange(len(indicies)), indicies[:, 1]]
++        X1_full = X1[indicies[:, 0]]
++        X2_full = X2[indicies[:, 1]]
+ 
+         if not self.symmetric:
+             # supplementary evaluations for normalization

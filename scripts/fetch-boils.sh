@@ -11,5 +11,13 @@ if [[ ! -d "$dest/.git" ]]; then
 fi
 git -C "$dest" sparse-checkout set BOiLS
 git -C "$dest" -c advice.detachedHead=false checkout -q "$commit"
+# kernel patch: index rows directly instead of copying the recipe set once per pair (same output)
+patch="$here/scripts/boils-kernel.patch"
+if git -C "$dest" apply --reverse --check "$patch" 2>/dev/null; then
+  echo "fetch-boils: kernel patch already applied"
+else
+  git -C "$dest" apply "$patch"
+  echo "fetch-boils: kernel patch applied"
+fi
 
 echo "fetch-boils: $dest/BOiLS at $(git -C "$dest" rev-parse --short HEAD)"
