@@ -16,6 +16,8 @@ BOILS_PYTHON = Path(os.environ.get("LOGICPILOT_BOILS_PYTHON", TP / "boils-venv" 
 WORKER = Path(__file__).with_name("boils_worker.py")
 # score sent back for a recipe the evaluator could not score (resyn2 = 2.0, so clearly bad)
 PENALTY = 4.0
+# CUDA device for the BOiLS GP (-1 = CPU); a GPU needs a CUDA build of torch in the venv
+DEVICE = int(os.environ.get("LOGICPILOT_BOILS_DEVICE", "-1"))
 
 
 def kernel_patched():
@@ -37,12 +39,16 @@ def boils(run, length=20):
     ops = benchmark.ACTION_SPACES["boils"]
     env = {"PATH": os.environ.get("PATH", ""), "HOME": str(Path.home()), "LC_ALL": "C",
            "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+    # the CUDA driver lookup needs these when they are set (for example under WSL)
+    for name in ("LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES"):
+        if name in os.environ:
+            env[name] = os.environ[name]
     start = time.monotonic()
     suggestions = 0
     with tempfile.TemporaryFile() as errors:
         proc = subprocess.Popen(
             [str(BOILS_PYTHON), "-I", str(WORKER), str(BOILS_ROOT), str(run.seed),
-             str(run.budget), str(length), str(len(ops))],
+             str(run.budget), str(length), str(len(ops)), str(DEVICE)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, env=env)
         try:
             while True:
@@ -70,4 +76,6 @@ def boils(run, length=20):
             proc.wait()
     run.note({"kind": "external", "tool": "boils", "suggestions": suggestions,
               "kernel_patch": kernel_patched(), "random_seeded": True,
+              "device": f"cuda:{DEVICE}" if DEVICE >= 0 else "cpu",
+              "venv": BOILS_PYTHON.parent.parent.name,
               "boils_seconds": round(time.monotonic() - start, 1)})

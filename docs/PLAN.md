@@ -264,9 +264,15 @@ Should have
    runs with one seed split at suggestion 21; the worker now seeds `random` as well (a
    departure from BOiLS's own seeding, made so a cell repeats like every other method's).
    Each BOiLS ledger's `external` note records `kernel_patch` and `random_seeded`. BOiLS
-   still runs on CPU with one thread and torch 1.7.1, as pinned. The full 200-evaluation
-   campaign is rerun as `trackA-fast-boils-200`; the partial runs above stay in
-   `trackA-fast-boils` and are superseded by it.
+   still ran on CPU with one thread and torch 1.7.1 at first, but CPU workers still grew past
+   3 GB by about 130 points and 3 of 6 were killed for memory (`trackA-fast-boils-200`,
+   stopped). BOiLS therefore runs on the GPU (RTX 3080 Ti laptop, 16 GB), as the BOiLS authors
+   did: `BOILS_TORCH` in `scripts/setup-boils-env.sh` picks the torch build and
+   `LOGICPILOT_BOILS_DEVICE` the CUDA device; each ledger note records the device and venv.
+   One step alone takes 127 s at 100 points and 295 s at 200 with BOiLS's own GPU pin
+   (torch 1.7.1+cu110), and 59 s / 187 s with torch 1.13.1+cu117 (gpytorch 1.4.1 unchanged),
+   so the campaign `trackA-fast-boils-gpu` uses 1.13.1, 3 jobs (about 2.9 GB of host memory
+   each; the GPU is busy at 3). The partial CPU runs above are superseded by it.
 7. In progress (2026-12-15): `logicpilot/pilot.py`. `pilot` evaluates seed recipes (at most a
    quarter of the budget), fills an initial population of 10 with random recipes, then runs
    steady-state evolution on the best 8 (tournament of 3, one-point crossover 30%, 1-3 point
