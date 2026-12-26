@@ -189,7 +189,8 @@ def main():
     group = commands.add_parser("bench-run")
     group.add_argument("--design", required=True)
     group.add_argument("--method", required=True, choices=(
-        "resyn2", "random", "greedy", "flowtune", "boils", "pilot", "pilot-live"))
+        "resyn2", "random", "greedy", "flowtune", "boils", "pilot", "pilot-live", "pilot-trace",
+        "pilot-trace-mut", "pilot-trace-seeds"))
     group.add_argument("--budget", type=int, required=True)
     group.add_argument("--seed", type=int, default=0)
     group.add_argument("--k", type=int, default=6)

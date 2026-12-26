@@ -328,6 +328,31 @@ Stretch
    per-design safety check (keep resyn2 when the learned recipe is worse) would need one
    evaluation per test design, so it belongs to a separate, labelled variant.
 9. `hyp` and VTR circuits in a large tier.
+10. Sprint (pre-registered 2026-12-26, before any run): does a trace-driven search change
+   beat the frozen pilot on designs whose traces it never saw?
+   - Baseline: `pilot` frozen at tag `pilot-v1`; `logicpilot/pilot.py` is not edited.
+   - Change: `pilot-trace` (`logicpilot/trace.py`) runs pilot's exact loop (a test checks
+     that with no prior it picks the same recipes as `pilot`) with two trace parts. Seeds:
+     the best complete recipe of each of the 4 best training designs, in place of the 4
+     library scripts. Mutations: each changed position draws its op from bigram counts of the
+     top 10% of complete recipes per training design (add-one smoothing) with chance 0.5,
+     else uniformly. Settings fixed now and not tuned on any result.
+   - Traces: ledgers of `pilot`, `random` and `greedy` runs in `trackA-fast` only (never the
+     new methods' own runs), boils space.
+   - Unseen designs: the 12 fast designs split into arithmetic (adder, bar, max, sin) and
+     control (the other 8); each design is searched with traces from the other group only,
+     so its own traces and its group's are never read. Every design is a test design once.
+   - Matched conditions: added as methods to `trackA-fast`, so evaluator, designs, seeds
+     0-4, budgets 25/50/100/200, recipe length 20, boils space and best-pick proofs are the
+     same as for `pilot` and `random`.
+   - Ablations: `pilot-trace-seeds` (trace seeds, uniform mutations) and `pilot-trace-mut`
+     (library seeds, trace mutations), to see which part matters.
+   - Primary test: `pilot-trace` vs `pilot`, paired by design and seed (60 pairs), two-sided
+     sign test on QoR at 100 evaluations, alpha 0.05. Secondary: the same at 25, 50 and 200,
+     mean QoR, and both ablations against `pilot` and `random`. A difference that is not
+     significant, or favours `pilot`, is reported as a negative result.
+   - Known limit: the traces come from 5 seeds of each method on the training designs, so
+     a test design shares nothing with them except the evaluator and the op set.
 
 ## 7. Brief
 
