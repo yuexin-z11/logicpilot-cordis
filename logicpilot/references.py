@@ -45,9 +45,11 @@ def greedy(run, length=LENGTH):
 from .flowtune import flowtune  # noqa: E402
 from .boils import boils  # noqa: E402
 from .pilot import pilot, pilot_live  # noqa: E402
+from .trace import pilot_trace, pilot_trace_mut, pilot_trace_seeds  # noqa: E402
 
 METHODS = {"resyn2": resyn2, "random": random_search, "greedy": greedy, "flowtune": flowtune,
-           "boils": boils, "pilot": pilot, "pilot-live": pilot_live}
+           "boils": boils, "pilot": pilot, "pilot-live": pilot_live, "pilot-trace": pilot_trace,
+           "pilot-trace-mut": pilot_trace_mut, "pilot-trace-seeds": pilot_trace_seeds}
 # methods that only work in their own action space
 OWN_SPACE = {"resyn2": "all", "flowtune": "flowtune", "boils": "boils"}
 
