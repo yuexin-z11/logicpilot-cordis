@@ -79,6 +79,21 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(prior.counts["^"]["sopb"], 1)
         self.assertEqual(prior.counts["dsdb"]["dsdb"], 1)
         self.assertEqual(prior.counts["blut"]["blut"], 1)
+        # (ledgers of arbiter and ctrl only: run0, run1, run3)
+        self.assertEqual(prior.ledgers, ["run0.jsonl", "run1.jsonl", "run3.jsonl"])
+
+    # seeds: equal QoR -> design name order; a recipe best on two designs is used once
+    def test_seeds_are_distinct_and_ordered(self):
+        same = ["rewrite"] * 20
+        other = ["dsdb"] * 20
+        with tempfile.TemporaryDirectory() as directory:
+            source = make_source(directory, [
+                ("ctrl", "boils", [(other, 1.3)]),
+                ("arbiter", "boils", [(same, 1.3)]),
+                ("cavlc", "boils", [(same, 1.0)])])
+            prior = trace.TracePrior(("arbiter", "cavlc", "ctrl"), OPS, source=source)
+        # (cavlc 1.0 same; arbiter 1.3 same again, skipped; ctrl 1.3 other)
+        self.assertEqual(prior.seed_flows, [same, other])
 
     # runs of the trace methods themselves never become traces
     def test_trace_runs_are_not_traces(self):
@@ -105,6 +120,7 @@ class TraceTests(unittest.TestCase):
         self.assertLess(draws.count("rewrite"), 60)
 
     # pilot-trace: spends the budget, starts from the trace seeds, notes only other-group designs
+    # and the exact ledgers read
     def test_pilot_trace_run(self):
         seed_a = ["dsdb"] * 20
         seed_b = ["sopb"] * 20
@@ -123,6 +139,30 @@ class TraceTests(unittest.TestCase):
         self.assertEqual([evals[0]["recipe"], evals[1]["recipe"]], [seed_a, seed_b])
         self.assertEqual(note["train"], ["arbiter", "ctrl"])
         self.assertNotIn("adder", note["train"])
+        self.assertEqual(note["ledgers"], ["run0.jsonl", "run1.jsonl"])
+
+    # pilot-trace is the frozen pilot with only the proposer swapped; pilot-trace-both spends
+    # the same budget
+    def test_pilot_trace_is_pilot_with_trace_seeds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = make_source(Path(directory) / "src", [
+                ("arbiter", "boils", [(["dsdb"] * 20, 1.1)])])
+            picked = []
+            with mock.patch.object(trace, "SOURCE", source):
+                prior = trace.TracePrior(("arbiter", "ctrl"), OPS)
+                for method in ("trace", "pilot", "both"):
+                    run = Run("adder", "pilot-trace", 50, seed=2, ledger_dir=directory,
+                              proof="none", evaluate=fake())
+                    if method == "trace":
+                        trace.pilot_trace(run)
+                    elif method == "pilot":
+                        pilot.pilot(run, 20, trace.TraceProposer(prior))
+                    else:
+                        trace.pilot_trace_both(run)
+                    picked.append([r["recipe"] for r in read_ledger(run.path)
+                                   if r["kind"] == "eval"])
+        self.assertEqual(picked[0], picked[1])
+        self.assertEqual(len(picked[2]), 50)
 
 
 if __name__ == "__main__":

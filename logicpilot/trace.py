@@ -1,10 +1,10 @@
-# trace-driven pilot: the frozen pilot loop, steered by recipes that did well on other designs
+# trace-driven pilot: the frozen pilot seeded (and optionally mutated) from other designs' traces
 from functools import lru_cache
 from pathlib import Path
 import json
 
 from . import benchmark
-from .pilot import CROSSOVER, ELITE, OfflineProposer, _propose, _tournament, fit
+from .pilot import CROSSOVER, ELITE, OfflineProposer, _propose, _tournament, fit, pilot
 
 # finished runs whose ledgers are the traces (12 fast designs, 5 seeds, boils space)
 SOURCE = benchmark.ROOT / "runs" / "campaigns" / "trackA-fast"
@@ -34,8 +34,8 @@ def train_designs(design):
 
 @lru_cache(maxsize=None)
 def _rows(source, space):
-    # returns {design: {recipe: best qor}} from every finished run in campaign `source`
-    table = {}
+    # returns ({design: {recipe: best qor}}, {design: [ledger names]}) from campaign `source`
+    table, files = {}, {}
     for line in (Path(source) / "summaries.jsonl").open():
         summary = json.loads(line)
         if summary.get("method") not in TRACE_METHODS:
@@ -47,28 +47,32 @@ def _rows(source, space):
         if not rows or rows[0].get("space") != space:
             continue
         seen = table.setdefault(summary["design"], {})
+        files.setdefault(summary["design"], []).append(ledger.name)
         for row in rows:
             if row.get("kind") == "eval" and row.get("qor") is not None:
                 recipe = tuple(row["recipe"])
                 seen[recipe] = min(row["qor"], seen.get(recipe, row["qor"]))
-    return table
+    return table, files
 
 
 class TracePrior:
     # bigram op counts and seed recipes from the good recipes of the training designs
 
     def __init__(self, designs, ops, source=None, space="boils"):
-        table = _rows(str(source or SOURCE), space)
+        table, files = _rows(str(source or SOURCE), space)
         self.ops = list(ops)
         self.designs = tuple(d for d in designs if d in table)
+        # every ledger the prior read, so each run records exactly which traces it saw
+        self.ledgers = sorted(name for d in self.designs for name in files[d])
         if not self.designs:
             raise ValueError("no traces for the training designs")
         # counts start at 1 (add-one smoothing); "^" is the start of a recipe
         self.counts = {prev: {op: 1 for op in self.ops} for prev in ["^"] + self.ops}
         best = []
         for design in self.designs:
+            # lowest QoR first, ties broken by recipe text
             ranked = sorted(((r, q) for r, q in table[design].items() if len(r) == LENGTH),
-                            key=lambda item: (item[1], item[0]))
+                            key=lambda item: (item[1], " ".join(item[0])))
             if not ranked:
                 continue
             good = ranked[:max(1, int(len(ranked) * TOP))]
@@ -76,9 +80,12 @@ class TracePrior:
                 for prev, op in zip(("^",) + recipe[:-1], recipe):
                     if prev in self.counts and op in self.counts[prev]:
                         self.counts[prev][op] += 1
-            best.append(ranked[0])
-        # seeds: the best recipe of each training design, lowest QoR first
-        self.seed_flows = [list(r) for r, _ in sorted(best, key=lambda item: item[1])][:SEEDS]
+            best.append((ranked[0][1], design, ranked[0][0]))
+        # seeds: each training design's best recipe, by QoR then design name, first 4 distinct
+        self.seed_flows = []
+        for _, _, recipe in sorted(best):
+            if list(recipe) not in self.seed_flows and len(self.seed_flows) < SEEDS:
+                self.seed_flows.append(list(recipe))
 
     def draw(self, rng, prev):
         # returns one op: uniform with chance 1 - MIX, else weighted by the bigram counts
@@ -153,25 +160,26 @@ def _prior(run):
     train = train_designs(run.design)
     prior = TracePrior(train, benchmark.ACTION_SPACES[run.space], space=run.space)
     run.note({"kind": "trace", "source": SOURCE.name, "methods": list(TRACE_METHODS),
-              "train": list(prior.designs), "top": TOP, "mix": MIX, "seeds": prior.seed_flows})
+              "train": list(prior.designs), "ledgers": prior.ledgers, "top": TOP, "mix": MIX,
+              "seeds": prior.seed_flows})
     return prior
 
 
 def pilot_trace(run, length=20):
-    # trace seeds + trace mutations (the sprint's method)
+    # the sprint's method: the frozen pilot itself, seeded from traces instead of the library
+    return pilot(run, length, TraceProposer(_prior(run)))
+
+
+def pilot_trace_mut(run, length=20):
+    # secondary: library seeds as in pilot, trace mutations
+    return search(run, length, OfflineProposer(), _prior(run))
+
+
+def pilot_trace_both(run, length=20):
+    # secondary: trace seeds and trace mutations
     prior = _prior(run)
     return search(run, length, TraceProposer(prior), prior)
 
 
-def pilot_trace_mut(run, length=20):
-    # ablation: library seeds as in pilot, trace mutations
-    return search(run, length, OfflineProposer(), _prior(run))
-
-
-def pilot_trace_seeds(run, length=20):
-    # ablation: trace seeds, pilot's uniform mutations
-    return search(run, length, TraceProposer(_prior(run)), None)
-
-
-__all__ = ["pilot_trace", "pilot_trace_mut", "pilot_trace_seeds", "search", "TracePrior",
+__all__ = ["pilot_trace", "pilot_trace_mut", "pilot_trace_both", "search", "TracePrior",
            "train_designs"]
