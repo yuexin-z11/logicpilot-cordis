@@ -328,31 +328,47 @@ Stretch
    per-design safety check (keep resyn2 when the learned recipe is worse) would need one
    evaluation per test design, so it belongs to a separate, labelled variant.
 9. `hyp` and VTR circuits in a large tier.
-10. Sprint (pre-registered 2026-12-26, before any run): does a trace-driven search change
-   beat the frozen pilot on designs whose traces it never saw?
-   - Baseline: `pilot` frozen at tag `pilot-v1`; `logicpilot/pilot.py` is not edited.
-   - Change: `pilot-trace` (`logicpilot/trace.py`) runs pilot's exact loop (a test checks
-     that with no prior it picks the same recipes as `pilot`) with two trace parts. Seeds:
-     the best complete recipe of each of the 4 best training designs, in place of the 4
-     library scripts. Mutations: each changed position draws its op from bigram counts of the
-     top 10% of complete recipes per training design (add-one smoothing) with chance 0.5,
-     else uniformly. Settings fixed now and not tuned on any result.
+10. Sprint (pre-registered 2026-12-26, amended the same day before any result was read):
+   does a trace-driven search change beat the frozen pilot on designs whose traces it never
+   saw?
+   - Baseline: `pilot` frozen at tag `pilot-v1`; `logicpilot/pilot.py` is not edited. The
+     `trackA-fast` report before any sprint run is kept in
+     `docs/baselines/trackA-fast-pilot-v1.md`.
+   - Change (one mechanism): `pilot-trace` calls the frozen `pilot()` unchanged and swaps only
+     its seed proposer. Its 4 seeds come from traces instead of the 4 library scripts: for each
+     training design take its best complete recipe (lowest QoR, ties broken by recipe text),
+     sort those by QoR then design name, and keep the first 4 distinct ones.
    - Traces: ledgers of `pilot`, `random` and `greedy` runs in `trackA-fast` only (never the
-     new methods' own runs), boils space.
+     new methods' own runs), boils space, complete (20-op) recipes. Each run's ledger notes the
+     source campaign, the training designs and every ledger file it read.
    - Unseen designs: the 12 fast designs split into arithmetic (adder, bar, max, sin) and
-     control (the other 8); each design is searched with traces from the other group only,
-     so its own traces and its group's are never read. Every design is a test design once.
-   - Matched conditions: added as methods to `trackA-fast`, so evaluator, designs, seeds
-     0-4, budgets 25/50/100/200, recipe length 20, boils space and best-pick proofs are the
-     same as for `pilot` and `random`.
-   - Ablations: `pilot-trace-seeds` (trace seeds, uniform mutations) and `pilot-trace-mut`
-     (library seeds, trace mutations), to see which part matters.
-   - Primary test: `pilot-trace` vs `pilot`, paired by design and seed (60 pairs), two-sided
-     sign test on QoR at 100 evaluations, alpha 0.05. Secondary: the same at 25, 50 and 200,
-     mean QoR, and both ablations against `pilot` and `random`. A difference that is not
-     significant, or favours `pilot`, is reported as a negative result.
-   - Known limit: the traces come from 5 seeds of each method on the training designs, so
-     a test design shares nothing with them except the evaluator and the op set.
+     control (the other 8); each design is searched with traces from the other family only, so
+     its own traces and its family's are never read. Every design is a test design once.
+   - Matched conditions: added as methods to `trackA-fast`, so evaluator, designs, seeds 0-4,
+     budgets 25/50/100/200, recipe length 20, boils space and best-pick proofs are the same as
+     for `pilot` and `random`; the trace input is the only difference.
+   - Primary test: `pilot-trace` vs `pilot`, paired by design and seed (60 pairs), wins /
+     losses / ties and a two-sided sign test on QoR at 100 evaluations, alpha 0.05. Outcomes:
+     improvement (more wins, p < 0.05), no difference (p >= 0.05), harm (more losses,
+     p < 0.05); all three are reported the same way.
+   - Secondary: the same test at 25, 50 and 200; mean QoR per budget; the split by direction
+     (arithmetic traces on control designs, and the reverse); and two further trace uses,
+     each against `pilot` and `random`: `pilot-trace-mut` (library seeds; each mutated
+     position draws its op from bigram counts of the top 10% of complete recipes per training
+     design, add-one smoothing, with chance 0.5, else uniformly) and `pilot-trace-both` (trace
+     seeds and trace mutations). A test checks that the mutation loop with no prior picks
+     exactly `pilot`'s recipes. No setting is changed after results are seen; any later
+     variant gets its own name and stated test.
+   - Expected: Track B (item 8) transferred from arithmetic to control but not back, so the
+     two directions may differ; bar and dec stay at 2.0 under every method and give ties.
+   - Limits: the designs are unseen only in that a run never gets traces from its own family;
+     they are the designs pilot was first reported on, and EPFL has only two families.
+   - Amendment (2026-12-26): the first registration made the combined method the primary
+     one. An independent plan for the same sprint argued for one mechanism so the result can
+     be attributed; that is adopted here, with seeds-only as `pilot-trace`, ledger lists in
+     each run, distinct seeds, the direction split and a saved baseline report. The primary
+     budget (100) is unchanged. Runs started under the first registration were stopped about
+     an hour in, before any result was read, and archived outside the campaign.
 
 ## 7. Brief
 
