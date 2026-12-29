@@ -254,7 +254,7 @@ Should have
    | mean | **1.4634** | 1.4936 | **1.4472** | 1.4600 | 1.4355 | **1.4351** |
 
    On these 3 designs BOiLS leads at 25 and 50 evaluations and the two are even at 100;
-   3 designs and 1 seed are too few for a claim either way. The other 9 designs are running.
+   3 designs and 1 seed are too few for a claim either way; these CPU runs are superseded.
    Speed-up (2026-12-24): most of that cost came from two lines in BOiLS's string kernel
    (`seq_kernel_fast.py`, `FastStringKernel.forward`) that copy the whole recipe set once per
    pair, so time and memory grow as n^3 (a 6.6 GB allocation per kernel call at 200 points).
@@ -273,8 +273,11 @@ Should have
    (torch 1.7.1+cu110), and 59 s / 187 s with torch 1.13.1+cu117 (gpytorch 1.4.1 unchanged),
    so the campaign `trackA-fast-boils-gpu` uses 1.13.1, 3 jobs (about 2.9 GB of host memory
    each; the GPU is busy at 3). The partial CPU runs above are superseded by it.
-7. In progress (2026-12-15): `logicpilot/pilot.py`. `pilot` evaluates seed recipes (at most a
-   quarter of the budget), fills an initial population of 10 with random recipes, then runs
+   Status (2026-12-29): `trackA-fast-boils-gpu` is still running (first 3 designs past 130
+   evaluations); its results are not in yet.
+7. Done (2026-12-15; frozen at tag `pilot-v1`): `logicpilot/pilot.py`. `pilot` evaluates
+   seed recipes (at most a quarter of the budget), fills an initial population of 10 with
+   random recipes, then runs
    steady-state evolution on the best 8 (tournament of 3, one-point crossover 30%, 1-3 point
    mutations or an op move). At half budget it asks for refinements of the best 8. `pilot`
    seeds from a fixed library of 4 generic ABC scripts (resyn2 x2, resyn2 + DSD balancing,
@@ -299,7 +302,7 @@ Should have
    then a `pilot-live` campaign run by the key holder.
 
 Stretch
-8. In progress (2026-12-17): `logicpilot/transfer.py`, Track B. A group evaluator maps one
+8. Done (2026-12-17): `logicpilot/transfer.py`, Track B. A group evaluator maps one
    recipe on every training design and reports mean LUT and depth ratios to resyn2, so any
    Track A search (random, greedy, pilot, boils) runs unchanged and its QoR is the mean
    per-design QoR. Each checkpoint's best training recipe is then mapped and proven on every
@@ -328,7 +331,8 @@ Stretch
    per-design safety check (keep resyn2 when the learned recipe is worse) would need one
    evaluation per test design, so it belongs to a separate, labelled variant.
 9. `hyp` and VTR circuits in a large tier.
-10. Sprint (pre-registered 2026-12-26, amended the same day before any result was read):
+10. Done (2026-12-29), sprint pre-registered 2026-12-26 and amended the same day before any
+   result was read:
    does a trace-driven search change beat the frozen pilot on designs whose traces it never
    saw?
    - Baseline: `pilot` frozen at tag `pilot-v1`; `logicpilot/pilot.py` is not edited. The
