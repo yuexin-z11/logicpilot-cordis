@@ -369,6 +369,31 @@ Stretch
      each run, distinct seeds, the direction split and a saved baseline report. The primary
      budget (100) is unchanged. Runs started under the first registration were stopped about
      an hour in, before any result was read, and archived outside the campaign.
+   - Result (2026-12-29; 180 runs, 0 errors, every pick proven): no difference. Primary test,
+     `pilot-trace` vs `pilot` at 100 evaluations: 15 wins / 14 losses / 31 ties, sign test
+     p = 1.00. Mean QoR (lower is better):
+
+     | method | 25 | 50 | 100 | 200 |
+     |---|---|---|---|---|
+     | pilot (frozen) | 1.7119 | 1.6979 | 1.6863 | 1.6761 |
+     | random | 1.7241 | 1.7139 | 1.7027 | 1.6972 |
+     | pilot-trace | 1.7153 | 1.6983 | 1.6860 | 1.6736 |
+     | pilot-trace-mut | 1.7098 | 1.6947 | 1.6842 | 1.6747 |
+     | pilot-trace-both | 1.7138 | 1.6990 | 1.6815 | 1.6712 |
+
+     Against `pilot` (wins/losses/ties, p): `pilot-trace` 12/17/31 (0.46) at 25, 15/17/28
+     (0.86) at 50, 17/15/28 (0.86) at 200; `pilot-trace-mut` 21/16/23 (0.51), 25/16/19
+     (0.21), 25/17/18 (0.28), 20/26/14 (0.46) at 25/50/100/200; `pilot-trace-both` 20/24/16
+     (0.65), 21/24/15 (0.77), 22/18/20 (0.64), 21/22/17 (1.00). None is significant. All three
+     still beat `random` from 50 evaluations on (p <= 0.012), as `pilot` does.
+     By direction, `pilot-trace` vs `pilot`: arithmetic traces on control designs 5/14/21
+     (p = 0.064) at 25, 9/10/21 at 100, 11/11/18 at 200; control traces on arithmetic designs
+     7/3/10 at 25 and 6/4/10 at 100 (p >= 0.34). The early-budget lean against trace seeds on
+     control designs is not significant and is gone by 100.
+     Reading: on these designs, other-family traces used as seeds, as a mutation bias, or both
+     do not change pilot's results at matched budgets. The many ties suggest pilot's search
+     reaches the same best recipes from either start. Limits as stated above (two families,
+     12 designs, one trace source).
 
 ## 7. Brief
 
