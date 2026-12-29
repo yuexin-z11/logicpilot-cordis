@@ -18,12 +18,13 @@ The comparison protocol, what was verified so far, and the roadmap are in
 | `fixtures/` | the starter's 6 small Verilog designs and their train / validation / holdout split |
 | `benchmarks/epfl.sha256` | pinned list of the 20 EPFL circuits; `scripts/fetch-epfl.sh` downloads and checks them |
 | `scripts/build-flowtune.sh` | clones FlowTune at a pinned commit and builds its ABC into `third_party/` (not committed) |
-| `scripts/fetch-boils.sh`, `scripts/setup-boils-env.sh` | fetch BOiLS at a pinned commit and build its Python 3.8 venv in `third_party/` (not committed) |
-| `tests/` | unit tests (starter, evaluator, ledger, campaign, FlowTune, BOiLS, pilot, transfer) |
+| `scripts/fetch-boils.sh`, `scripts/setup-boils-env.sh` | fetch BOiLS at a pinned commit, apply `scripts/boils-kernel.patch` (same output, far less time and memory) and build its Python 3.8 venv in `third_party/` (not committed) |
+| `tests/` | unit tests (starter, evaluator, ledger, campaign, FlowTune, BOiLS, pilot, transfer, trace) |
 | `skills/logicpilot-gepa/SKILL.md` | the Cordis agent skill (`.apm/skills/logicpilot-gepa` links here so APM still finds it) |
 | `.apm/`, `apm.yml`, `apm.lock.yaml`, `harness-identity.json` | APM package and harness identity |
 | `src/cordis.mjs`, `vendor/` | Cordis entry point and the vendored Cordis / Cosmokit libraries (MIT) |
 | `docs/PLAN.md` | comparator analysis, verified results, benchmark protocol, roadmap |
+| `docs/baselines/` | the `trackA-fast` report saved before the trace sprint (pilot frozen at tag `pilot-v1`) |
 | `SOURCES.md`, `VERIFICATION.md`, `verification-report.json` | the starter's references and verification record |
 | `archive/v1-bash/` | the earlier bash harness, its experiments and Cordis skill history (also tagged `v1-bash-harness`) |
 | `docs/reference/` | local copies of the papers and course quick starts (not committed) |
@@ -90,7 +91,8 @@ Methods: `resyn2`, `random`, `greedy`, `flowtune` (needs `scripts/build-flowtune
 runs the real `ftune` and replays its flows under the same budget), `boils` (needs
 `scripts/fetch-boils.sh` and `scripts/setup-boils-env.sh`; the original BOiLS optimizer
 suggests every recipe in a pinned Python 3.8 venv, and LogicPilot scores it), `pilot` and
-`pilot-live` (our search, below). Options:
+`pilot-live` (our search, below), and `pilot-trace`, `pilot-trace-mut`, `pilot-trace-both`
+(trace-driven variants, below). Options:
 `--space boils|flowtune|all`, `--length 20`, `--k 6`, `--proof best|front|all|none`.
 
 ### Pilot search
@@ -107,6 +109,24 @@ your own terminal first (the key is read from the environment and never written 
 export CORDIS_BASE_API_URL=https://...  CORDIS_BASE_MODEL=...  CORDIS_BASE_API_KEY=...
 python3 -B -m logicpilot.cli bench-run --design adder --method pilot-live --budget 50
 ```
+
+To run BOiLS's GP on a GPU, build a second venv with a CUDA torch and point the adapter at it:
+
+```bash
+BOILS_VENV=$PWD/third_party/boils-venv-gpu113 BOILS_TORCH="torch==1.13.1+cu117" \
+  bash scripts/setup-boils-env.sh
+export LOGICPILOT_BOILS_PYTHON=$PWD/third_party/boils-venv-gpu113/bin/python
+export LOGICPILOT_BOILS_DEVICE=0
+```
+
+### Trace-driven pilot
+
+`logicpilot/trace.py` reads the ledgers of `pilot`, `random` and `greedy` runs in campaign
+`trackA-fast` for the designs of the other EPFL family (arithmetic or control), never the
+searched design's own family. `pilot-trace` is the frozen `pilot` seeded with the best of those
+recipes instead of the library scripts; `pilot-trace-mut` keeps the library seeds and draws
+mutated ops from bigram counts of good trace recipes; `pilot-trace-both` does both. Each run's
+ledger lists every trace ledger it read. Results are in `docs/PLAN.md` item 10.
 
 ### Run a Track A campaign
 
