@@ -273,8 +273,12 @@ Should have
    (torch 1.7.1+cu110), and 59 s / 187 s with torch 1.13.1+cu117 (gpytorch 1.4.1 unchanged),
    so the campaign `trackA-fast-boils-gpu` uses 1.13.1, 3 jobs (about 2.9 GB of host memory
    each; the GPU is busy at 3). The partial CPU runs above are superseded by it.
-   Status (2026-12-29): `trackA-fast-boils-gpu` is still running (first 3 designs past 130
-   evaluations); its results are not in yet.
+   Status (2026-12-31): `trackA-fast-boils-gpu` is still running; its results are not in yet.
+   At about 175 points the 3 runs filled 15.5 of the GPU's 16 GB and steps went from about
+   330 s to over 9 hours (likely spilling to shared system memory under WSL). The `max` run
+   was stopped at 174 evaluations and will rerun from 0; with 2 large runs left, steps were
+   back to about 290 s. Runs now start at different times, so they do not all reach 200
+   points together.
 7. Done (2026-12-15; frozen at tag `pilot-v1`): `logicpilot/pilot.py`. `pilot` evaluates
    seed recipes (at most a quarter of the budget), fills an initial population of 10 with
    random recipes, then runs
