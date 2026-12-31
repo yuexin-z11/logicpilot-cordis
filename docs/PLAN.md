@@ -278,7 +278,18 @@ Should have
    330 s to over 9 hours (likely spilling to shared system memory under WSL). The `max` run
    was stopped at 174 evaluations and will rerun from 0; with 2 large runs left, steps were
    back to about 290 s. Runs now start at different times, so they do not all reach 200
-   points together.
+   points together. GPU results so far (seed 0, every pick proven with `cec`):
+
+   | design | BOiLS 25 | BOiLS 50 | BOiLS 100 | BOiLS 200 | pilot 200 | random 200 |
+   |---|---|---|---|---|---|---|
+   | arbiter | 1.0134 | 1.0056 | 1.0027 | 1.0027 | 1.0027 | 1.0027 |
+   | sin (199 evals) | 1.9538 | 1.9407 | 1.9380 | 1.9380 | 1.9418 | 1.9614 |
+
+   `sin` stopped after 199 of 200 evaluations with `CUBLAS_STATUS_EXECUTION_FAILED` inside
+   the string kernel (GPU memory was at about 8 GB, so not the stall above). It is not
+   rerun: its best has not changed since evaluation 89, so a 200th evaluation could only
+   match or lower it. Its picks were proven by hand from the ledger (all pass) and saved in
+   `sin-partial-proof.json` in the campaign folder; the campaign itself logs it as an error.
 7. Done (2026-12-15; frozen at tag `pilot-v1`): `logicpilot/pilot.py`. `pilot` evaluates
    seed recipes (at most a quarter of the budget), fills an initial population of 10 with
    random recipes, then runs
