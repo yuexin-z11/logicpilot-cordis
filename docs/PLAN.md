@@ -284,12 +284,17 @@ Should have
    |---|---|---|---|---|---|---|
    | arbiter | 1.0134 | 1.0056 | 1.0027 | 1.0027 | 1.0027 | 1.0027 |
    | sin (199 evals) | 1.9538 | 1.9407 | 1.9380 | 1.9380 | 1.9418 | 1.9614 |
+| bar (194 evals) | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 | 2.0 |
 
    `sin` stopped after 199 of 200 evaluations with `CUBLAS_STATUS_EXECUTION_FAILED` inside
    the string kernel (GPU memory was at about 8 GB, so not the stall above). It is not
    rerun: its best has not changed since evaluation 89, so a 200th evaluation could only
    match or lower it. Its picks were proven by hand from the ledger (all pass) and saved in
    `sin-partial-proof.json` in the campaign folder; the campaign itself logs it as an error.
+   The memory stall came back when `bar`, `adder` and `i2c` all passed about 170 points
+   (14.7 GB, no step in about 5 hours), so `bar` was stopped at 194 evaluations. Every method
+   scores 2.0 (resyn2 itself) on `bar`, so it is not rerun either; its pick is proven in
+   `bar-partial-proof.json` (pass).
 7. Done (2026-12-15; frozen at tag `pilot-v1`): `logicpilot/pilot.py`. `pilot` evaluates
    seed recipes (at most a quarter of the budget), fills an initial population of 10 with
    random recipes, then runs
